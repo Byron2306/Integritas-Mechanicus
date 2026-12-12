@@ -2,6 +2,9 @@
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
 #include <errno.h>
+#include <signal.h>
+#include <sys/vfs.h>
+#include <linux/magic.h>
 #include <fcntl.h>
 #include <linux/fsverity.h>
 #include <stdint.h>
@@ -21,6 +24,11 @@
 #define FOEDUS_REQUIRED_FLAGS       7U
 #define FOEDUS_ABSOLUTE_DENY_MASK   0x000000000002f800ULL
 #define FOEDUS_EFFECT_EXEC_TOOL     (1ULL << 6)
+
+/* gen14 Valinor: the live measured generation is 14 (ledger arda_measured_generation). */
+#ifndef ARDA_GENERATION
+#define ARDA_GENERATION             14ULL
+#endif
 
 struct arda_measured_exec_key {
     uint64_t cgroup_id;
@@ -60,6 +68,22 @@ struct foedus_projection_value_v1 {
     uint8_t projection_sha256[32];
 };
 
+/* ABI must match the BPF object's BTF (checked offline by tools/gen14_offline_check.sh). */
+_Static_assert(sizeof(struct arda_measured_exec_key) == 32, "measured_exec key ABI");
+_Static_assert(sizeof(struct arda_verity_identity_key) == 88, "verity_identity key ABI");
+_Static_assert(sizeof(struct foedus_projection_key_v1) == 24, "projection key ABI");
+_Static_assert(sizeof(struct foedus_projection_value_v1) == 248, "projection value ABI");
+
+static int upd(int fd, const void *k, const void *v, const char *what) {
+    if (bpf_map_update_elem(fd, k, v, BPF_ANY) != 0) {
+        fprintf(stderr, "FAIL: map update %s: %s\n", what, strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
+static void on_signal(int sig) { (void)sig; /* links are fd-owned: kernel detaches them on exit */ _exit(130); }
+
 static uint64_t now_boottime_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_BOOTTIME, &ts);
@@ -91,12 +115,34 @@ static int run_exec(const char *path, const char *arg, const char *cgroup_path, 
 }
 
 int main(int argc, char **argv) {
-    if (argc != 5) return 2;
+    if (argc != 5) {
+        fprintf(stderr, "usage: %s <foedus.o> <fsverity-bin> <test-cgroup-dir> <test-cgroup-id>\n", argv[0]);
+        return 2;
+    }
     const char *obj_path = argv[1], *bin_path = argv[2], *cg_path = argv[3];
-    uint64_t cgroup_id = strtoull(argv[4], NULL, 0), generation = 14ULL;
+    uint64_t cgroup_id = strtoull(argv[4], NULL, 0), generation = ARDA_GENERATION;
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+
+    /* Gate safety: the id must be the cgroup v2 inode of a dedicated, non-root test cgroup. */
+    struct stat cst;
+    struct statfs cfs;
+    if (stat(cg_path, &cst) != 0 || !S_ISDIR(cst.st_mode) || statfs(cg_path, &cfs) != 0 ||
+        cfs.f_type != CGROUP2_SUPER_MAGIC) {
+        fprintf(stderr, "FAIL: %s is not a cgroup v2 directory\n", cg_path);
+        return 1;
+    }
+    if (cgroup_id <= 1 || (uint64_t)cst.st_ino != cgroup_id) {
+        fprintf(stderr, "FAIL: cgroup id %llu does not match inode %llu of %s (or is root)\n",
+                (unsigned long long)cgroup_id, (unsigned long long)cst.st_ino, cg_path);
+        return 1;
+    }
+    printf("GATE_CGROUP=%s id=%llu generation=%llu\n", cg_path,
+           (unsigned long long)cgroup_id, (unsigned long long)generation);
 
     struct stat st;
     if (stat(bin_path, &st) != 0) { perror("stat"); return 1; }
+    if (!S_ISREG(st.st_mode)) { fprintf(stderr, "FAIL: %s not a regular file\n", bin_path); return 1; }
 
     uint8_t dbuf[sizeof(struct fsverity_digest) + 64];
     memset(dbuf, 0, sizeof(dbuf));
@@ -107,13 +153,20 @@ int main(int argc, char **argv) {
     if (bfd < 0) { perror("open bin"); return 1; }
     if (ioctl(bfd, FS_IOC_MEASURE_VERITY, fvd) != 0) { perror("FS_IOC_MEASURE_VERITY"); close(bfd); return 1; }
     close(bfd);
+    if (!((fvd->digest_algorithm == 1 && fvd->digest_size == 32) ||
+          (fvd->digest_algorithm == 2 && fvd->digest_size == 64))) {
+        fprintf(stderr, "FAIL: unsupported fsverity alg=%u size=%u\n", fvd->digest_algorithm, fvd->digest_size);
+        return 1;
+    }
     printf("BINARY_FSVERITY_MEASURED=PASS alg=%u size=%u\n", fvd->digest_algorithm, fvd->digest_size);
 
     struct bpf_object *obj = bpf_object__open_file(obj_path, NULL);
     struct bpf_link *bprm_link = NULL, *file_link = NULL;
     int gate_fd = -1, rc = 1;
     uint32_t zero = 0, one = 1, mode = ARDA_MODE_FSVERITY_STRICT;
-    if (!obj || bpf_object__load(obj)) { fprintf(stderr, "FAIL: load\n"); goto out; }
+    if (!obj || libbpf_get_error(obj)) { obj = NULL; fprintf(stderr, "FAIL: open %s\n", obj_path); goto out; }
+    /* Private maps only: never reuse /sys/fs/bpf/arda pins here (would rewrite live gen14 state). */
+    if (bpf_object__load(obj)) { fprintf(stderr, "FAIL: load\n"); goto out; }
     printf("ENFORCE_OBJECT_LOAD=PASS\n");
 
     gate_fd = bpf_object__find_map_fd_by_name(obj, "foedus_qualification_cgroup_map");
@@ -124,12 +177,10 @@ int main(int argc, char **argv) {
     int proj_fd = bpf_object__find_map_fd_by_name(obj, "foedus_projection_map");
     if (gate_fd < 0 || state_fd < 0 || gen_fd < 0 || meas_fd < 0 || ver_fd < 0 || proj_fd < 0) goto out;
 
-    bpf_map_update_elem(gate_fd, &zero, &cgroup_id, BPF_ANY);
-    bpf_map_update_elem(state_fd, &zero, &mode, BPF_ANY);
-    bpf_map_update_elem(gen_fd, &cgroup_id, &generation, BPF_ANY);
+    if (upd(state_fd, &zero, &mode, "state") || upd(gen_fd, &cgroup_id, &generation, "generation")) goto out;
 
     struct arda_measured_exec_key mkey = { .cgroup_id = cgroup_id, .generation = generation, .inode = st.st_ino, .dev = ((major(st.st_dev) << 20) | minor(st.st_dev)) };
-    bpf_map_update_elem(meas_fd, &mkey, &one, BPF_ANY);
+    if (upd(meas_fd, &mkey, &one, "measured_exec")) goto out;
 
     struct arda_verity_identity_key vkey;
     memset(&vkey, 0, sizeof(vkey));
@@ -138,11 +189,18 @@ int main(int argc, char **argv) {
     vkey.algorithm_id = fvd->digest_algorithm;
     vkey.digest_size = fvd->digest_size;
     memcpy(vkey.digest, fvd->digest, fvd->digest_size);
-    bpf_map_update_elem(ver_fd, &vkey, &one, BPF_ANY);
+    if (upd(ver_fd, &vkey, &one, "verity_identity")) goto out;
 
-    bprm_link = bpf_program__attach_lsm(bpf_object__find_program_by_name(obj, "arda_sovereign_ignition"));
-    file_link = bpf_program__attach_lsm(bpf_object__find_program_by_name(obj, "foedus_file_open_audit"));
+    struct bpf_program *bprm_prog = bpf_object__find_program_by_name(obj, "arda_sovereign_ignition");
+    struct bpf_program *file_prog = bpf_object__find_program_by_name(obj, "foedus_file_open_audit");
+    if (!bprm_prog || !file_prog) { fprintf(stderr, "FAIL: programs missing\n"); goto out; }
+    bprm_link = bpf_program__attach_lsm(bprm_prog);
+    if (libbpf_get_error(bprm_link)) bprm_link = NULL;
+    file_link = bpf_program__attach_lsm(file_prog);
+    if (libbpf_get_error(file_link)) file_link = NULL;
     if (!bprm_link || !file_link) { fprintf(stderr, "FAIL: attach\n"); goto out; }
+    /* Open the gate last, only once everything is in place. */
+    if (upd(gate_fd, &zero, &cgroup_id, "gate")) goto out;
     printf("LSM_HOOKS_ATTACHED=YES\n");
 
     int c1 = run_exec(bin_path, "--version", cg_path, 0);
@@ -163,7 +221,7 @@ int main(int argc, char **argv) {
     pval.allow_mask = 0x07ULL;
     pval.absolute_deny_mask = FOEDUS_ABSOLUTE_DENY_MASK;
     pval.expires_boottime_ns = now_boottime_ns() + 60000000000ULL;
-    bpf_map_update_elem(proj_fd, &pkey, &pval, BPF_ANY);
+    if (upd(proj_fd, &pkey, &pval, "projection")) goto out;
 
     int c3 = run_exec(bin_path, "--version", cg_path, 1);
     printf("CONTROL3_NO_EXEC_TOOL_RC=%d\n", c3);
@@ -171,7 +229,7 @@ int main(int argc, char **argv) {
     printf("KERNEL_SAYS_NO_MISSING_EXEC_TOOL_EPERM=PASS\n");
 
     pval.allow_mask = 0x07ULL | FOEDUS_EFFECT_EXEC_TOOL;
-    bpf_map_update_elem(proj_fd, &pkey, &pval, BPF_ANY);
+    if (upd(proj_fd, &pkey, &pval, "projection+exec_tool")) goto out;
 
     int c4 = run_exec(bin_path, "--version", cg_path, 1);
     printf("CONTROL4_WITH_EXEC_TOOL_RC=%d\n", c4);
