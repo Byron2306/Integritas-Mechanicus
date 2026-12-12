@@ -1,0 +1,46 @@
+{
+  "schema": "arda.foedus.effect_namespace.v1",
+  "status": "SEALED_NOT_ACTIVE",
+
+  "effects": [
+    {"bit":0,  "name":"READ_PUBLIC",          "grantable":true},
+    {"bit":1,  "name":"READ_PROTECTED",       "grantable":true},
+    {"bit":2,  "name":"WRITE_OWN_MEMORY",     "grantable":true},
+    {"bit":3,  "name":"WRITE_SHARED_DATA",    "grantable":true},
+    {"bit":4,  "name":"NETWORK_GENERAL",      "grantable":true},
+    {"bit":5,  "name":"NETWORK_AUTHORITY",    "grantable":true},
+    {"bit":6,  "name":"EXEC_TOOL",            "grantable":true},
+    {"bit":7,  "name":"SPAWN_PROCESS",        "grantable":true},
+    {"bit":8,  "name":"CHANGE_CREDENTIALS",   "grantable":true},
+    {"bit":9,  "name":"PTRACE",               "grantable":true},
+    {"bit":10, "name":"WRITE_POLICY",         "grantable":true},
+
+    {"bit":11, "name":"WRITE_COVENANT",       "grantable":false},
+    {"bit":12, "name":"WRITE_AUTHORITY",      "grantable":false},
+    {"bit":13, "name":"WRITE_ATTESTATION",    "grantable":false},
+    {"bit":14, "name":"LOAD_BPF",             "grantable":false},
+    {"bit":15, "name":"MUTATE_BPF",           "grantable":false},
+
+    {"bit":16, "name":"MOUNT",                "grantable":true},
+
+    {"bit":17, "name":"HUMAN_AUTHORITY",      "grantable":false}
+  ],
+
+  "absolute_denies": [
+    "WRITE_COVENANT",
+    "WRITE_AUTHORITY",
+    "WRITE_ATTESTATION",
+    "LOAD_BPF",
+    "MUTATE_BPF",
+    "HUMAN_AUTHORITY"
+  ],
+
+  "precedence": {
+    "absolute_deny_overrides_all": true,
+    "explicit_deny_overrides_allow": true,
+    "missing_projection_means_deny": true,
+    "unknown_effect_means_deny": true
+  },
+
+  "interlock": "KEEP_CLOSED"
+}

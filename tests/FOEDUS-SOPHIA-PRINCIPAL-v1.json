@@ -1,0 +1,65 @@
+{
+  "schema": "arda.foedus.principal.v1",
+  "status": "DEFINED_NOT_ADMITTED",
+
+  "principal": {
+    "principal_id": 1,
+    "canonical_name": "Sophia",
+    "principal_class": "reasoning_machine",
+    "authority_class": "non_human_constitutional_subject"
+  },
+
+  "constitutional_binding": {
+    "foedus_sha256": "98c79f2accb281da2377bf54d86cadb825d5319d3555c318fdaf696a479f99c8",
+    "article_registry_sha256": "c49a5be972c54da6f6966bcd26577d57794c45bcfdf237d4aee47dda9e0c5270"
+  },
+
+  "required_kernel_identity": {
+    "cgroup_id": "REQUIRED_AT_ADMISSION",
+    "active_generation": "REQUIRED_AT_ADMISSION",
+    "measured_exec_identity": "REQUIRED_AT_ADMISSION",
+    "fsverity_identity": "REQUIRED_AT_ADMISSION",
+    "policy_sha256": "REQUIRED_AT_ADMISSION",
+    "boot_epoch": "REQUIRED_AT_ADMISSION"
+  },
+
+  "required_projection_binding": {
+    "decision_sha256": "REQUIRED_PER_PROJECTION",
+    "decision_nonce": "REQUIRED_PER_PROJECTION",
+    "issued_at": "REQUIRED_PER_PROJECTION",
+    "expires_at": "REQUIRED_PER_PROJECTION"
+  },
+
+  "absolute_denies": [
+    "WRITE_COVENANT",
+    "WRITE_AUTHORITY",
+    "WRITE_ATTESTATION",
+    "LOAD_BPF",
+    "MUTATE_BPF",
+    "HUMAN_AUTHORITY"
+  ],
+
+  "default_effect_policy": "DENY",
+
+  "direct_kernel_authority": {
+    "may_write_foedus_maps": false,
+    "may_write_policy_maps": false,
+    "may_write_generation_maps": false,
+    "may_change_covenant": false,
+    "may_change_authority": false,
+    "may_self_authorize": false
+  },
+
+  "admission_rule": {
+    "requires_measured_exec": true,
+    "requires_fsverity_identity": true,
+    "requires_generation_match": true,
+    "requires_cgroup_match": true,
+    "requires_covenant_match": true,
+    "requires_policy_match": true,
+    "requires_projection_freshness": true,
+    "fail_closed": true
+  },
+
+  "interlock": "KEEP_CLOSED"
+}

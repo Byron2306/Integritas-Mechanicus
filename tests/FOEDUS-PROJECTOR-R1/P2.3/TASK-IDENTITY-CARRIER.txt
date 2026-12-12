@@ -1,0 +1,145 @@
+
+=== KERNEL ===
+6.12.111-valinor
+VALINOR_KERNEL=PASS
+
+=== FEATURE PROBE ===
+
+=== TASK STORAGE MAP SUPPORT ===
+eBPF map_type task_storage is available
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+
+=== TASK STORAGE HELPERS ===
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+	- bpf_task_storage_get
+	- bpf_task_storage_delete
+
+=== OTHER IDENTITY HELPERS ===
+	- bpf_get_current_cgroup_id
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_task_btf
+	- bpf_ktime_get_boot_ns
+
+=== BTF DUMP ===
+BTF_LINES=267745
+
+=== TASK STORAGE BTF SYMBOLS ===
+	'BPF_MAP_TYPE_TASK_STORAGE' val=29
+	'BPF_FUNC_task_storage_get' val=156
+	'BPF_FUNC_task_storage_delete' val=157
+[14416] TYPEDEF 'btf_bpf_task_storage_get_recur' type_id=14417
+[14419] TYPEDEF 'btf_bpf_task_storage_get' type_id=14417
+[14420] TYPEDEF 'btf_bpf_task_storage_delete_recur' type_id=14421
+[14423] TYPEDEF 'btf_bpf_task_storage_delete' type_id=14421
+[14424] VAR 'bpf_task_storage_busy' type_id=21, linkage=static
+[42011] FUNC '__bpf_task_storage_get' type_id=42010 linkage=static
+[58901] FUNC 'bpf_pid_task_storage_delete_elem' type_id=55343 linkage=static
+[58902] FUNC 'bpf_pid_task_storage_lookup_elem' type_id=44380 linkage=static
+[58903] FUNC 'bpf_pid_task_storage_update_elem' type_id=55360 linkage=static
+[59407] FUNC 'bpf_task_storage_delete' type_id=59406 linkage=static
+[59408] FUNC 'bpf_task_storage_delete_recur' type_id=59406 linkage=static
+[59409] FUNC 'bpf_task_storage_free' type_id=54880 linkage=static
+[59411] FUNC 'bpf_task_storage_get' type_id=59410 linkage=static
+[59412] FUNC 'bpf_task_storage_get_recur' type_id=59410 linkage=static
+[104236] FUNC 'task_storage_map_alloc' type_id=55257 linkage=static
+[104237] FUNC 'task_storage_map_free' type_id=42008 linkage=static
+[104238] FUNC 'task_storage_ptr' type_id=59208 linkage=static
+	type_id=14424 offset=200744 size=4 (VAR 'bpf_task_storage_busy')
+
+=== TASK STRUCT IDENTITY FIELDS ===
+struct task_struct {
+	struct task_struct *last_wakee;
+	struct mm_struct *mm;
+	struct mm_struct *active_mm;
+	pid_t pid;
+	pid_t tgid;
+	struct task_struct *real_parent;
+	struct task_struct *parent;
+	struct task_struct *group_leader;
+	struct pid *thread_pid;
+	struct hlist_node pid_links[4];
+	u64 start_time;
+	u64 start_boottime;
+	const struct cred *ptracer_cred;
+	const struct cred *real_cred;
+	const struct cred *cred;
+	struct task_struct *pi_top_task;
+	struct css_set *cgroups;
+
+=== MM EXECUTABLE FIELD ===
+struct mm_struct {
+		struct file *exe_file;
+struct mm_struct__safe_rcu_or_null {
+	struct file *exe_file;
+	struct mm_struct *mm;
+	struct mm_struct *mm;
+
+=== EXACT FOEDUS-RELEVANT LSM SYMBOLS ===
+bprm_check_security=PRESENT
+file_open=PRESENT
+file_permission=PRESENT
+inode_permission=PRESENT
+ptrace_access_check=PRESENT
+task_fix_setuid=PRESENT
+task_fix_setgid=PRESENT
+task_prctl=PRESENT
+socket_create=PRESENT
+socket_connect=PRESENT
+socket_bind=PRESENT
+socket_sendmsg=PRESENT
+sb_mount=PRESENT
+sb_umount=PRESENT
+bpf=PRESENT
+bpf_map=PRESENT
+bpf_prog=PRESENT
+
+=== IDENTITY ARCHITECTURE DECISION INPUT ===
+TASK_STORAGE_MAP=PRESENT
+TASK_STORAGE_GET=PRESENT
+TASK_STORAGE_DELETE=PRESENT
+CURRENT_TASK_BTF=PRESENT
+CURRENT_CGROUP_ID=PRESENT
+BOOTTIME_HELPER=PRESENT
+MM_EXE_FILE=PRESENT
+IDENTITY_CARRIER_CANDIDATE=TASK_STORAGE
+
+=== NO-MUTATION RECEIPT ===
+0f763f0ded1b283f229fb6a73403cd52e5ad9e3dd14eccc685389f3df0ac05af  /home/byron/CONCORDIA-BUILD.cbgPRiZa/arda_physical_lsm.capacity.c
+7c7862e9a3863cc08c178254fa80f9007363fd5a88b64d7e8d6509fb03b81944  /home/byron/CONCORDIA-BUILD.cbgPRiZa/arda_physical_lsm.capacity.o
+32: lsm  name arda_sovereign_ignition  tag cdbb44aae863a8f0  gpl
+	loaded_at 2026-12-10T07:12:08+0200  uid 0
+	xlated 1544B  jited 912B  memlock 4096B  map_ids 13,19,18,12,14,16,20,17
+	btf_id 215
+
+=== SEAL ===
+e608267feb2415745a7a0139bb5c561b6c55930473158461b81097a7f99f8687  /home/byron/CONCORDIA-BUILD.cbgPRiZa/FOEDUS-PROJECTOR-R1/P2.3/TASK-IDENTITY-CARRIER.txt
+57828b90eec58aec732aa3c9d14326a918e7ec6a7d9d253192d4acb5134dfd99  /home/byron/CONCORDIA-BUILD.cbgPRiZa/FOEDUS-PROJECTOR-R1/P2.3/bpftool-feature-full.txt
+969d7769213690a4c30e72217900e2c95c06e3e0ffc46d8a136e1c5ae4beaed0  /home/byron/CONCORDIA-BUILD.cbgPRiZa/FOEDUS-PROJECTOR-R1/P2.3/vmlinux-btf.raw.txt
+
+=== P2.3 RESULT ===
+TASK_IDENTITY_RECONNAISSANCE=COMPLETE
+BPF_MAP_WRITES=0
+HOOK_ATTACHMENTS=0
+KERNEL_MUTATIONS=0
+LIVE_BPF_MUTATIONS=0
+GEN14_INTERLOCK=KEEP_CLOSED

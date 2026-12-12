@@ -1,0 +1,50 @@
+{
+  "schema": "arda.foedus.projector_contract.v1",
+  "status": "QUALIFICATION_ONLY",
+
+  "role": "verified_projection_to_kernel_abi_writer",
+
+  "inputs": [
+    "signed Foedus projection envelope",
+    "qualification public authority key",
+    "replay ledger",
+    "UTC verification time",
+    "CLOCK_BOOTTIME nanoseconds"
+  ],
+
+  "outputs": [
+    "24-byte projection map key",
+    "248-byte projection map value",
+    "projector receipt"
+  ],
+
+  "ordering": [
+    "verify envelope without consuming nonce",
+    "pack fixed kernel ABI",
+    "perform backend map write",
+    "consume replay nonce",
+    "emit receipt"
+  ],
+
+  "failure_policy": {
+    "verification_failure_means_no_write": true,
+    "abi_failure_means_no_write": true,
+    "map_write_failure_means_nonce_not_consumed": true,
+    "replay_means_no_write": true
+  },
+
+  "known_unclosed_boundary": {
+    "description": "process crash after successful map write but before replay-ledger commit",
+    "planned_resolution": "P2.1 projector intent journal and recovery",
+    "production_ready": false
+  },
+
+  "backend": {
+    "type": "FAKE_QUALIFICATION_ONLY",
+    "sys_fs_bpf_access": false,
+    "bpftool_execution": false,
+    "kernel_map_fd_access": false
+  },
+
+  "interlock": "KEEP_CLOSED"
+}

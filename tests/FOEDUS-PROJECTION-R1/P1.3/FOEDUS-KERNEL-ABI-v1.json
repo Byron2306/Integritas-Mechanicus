@@ -1,0 +1,64 @@
+{
+  "schema": "arda.foedus.kernel_abi.v1",
+  "status": "QUALIFICATION_ONLY_NOT_ACTIVE",
+
+  "endianness": "little",
+
+  "key": {
+    "format": "<QQQ",
+    "fields": [
+      "cgroup_id:u64",
+      "generation:u64",
+      "principal_id:u64"
+    ],
+    "size_bytes": 24
+  },
+
+  "value": {
+    "format": "<IIQQQQQQ32s32s32s32s32s32s",
+    "fields": [
+      "abi_version:u32",
+      "flags:u32",
+      "allow_mask:u64",
+      "deny_mask:u64",
+      "absolute_deny_mask:u64",
+      "article_allow_bitmap:u64",
+      "article_deny_bitmap:u64",
+      "expires_boottime_ns:u64",
+      "decision_nonce_sha256:bytes32",
+      "covenant_sha256:bytes32",
+      "policy_sha256:bytes32",
+      "principal_exec_sha256:bytes32",
+      "decision_sha256:bytes32",
+      "projection_sha256:bytes32"
+    ],
+    "size_bytes": 248
+  },
+
+  "time_model": {
+    "signed_envelope_time": "UTC",
+    "kernel_time": "CLOCK_BOOTTIME",
+    "kernel_receives_wall_clock": false,
+    "kernel_expiry_field": "expires_boottime_ns"
+  },
+
+  "flags": {
+    "SEALED": 1,
+    "MANDOS_VALID": 2,
+    "AUTHORITY_VALID": 4,
+    "required_mask": 7
+  },
+
+  "kernel_invariants": [
+    "principal_id must equal 1",
+    "generation must match active generation",
+    "cgroup_id must match current principal",
+    "expires_boottime_ns must exceed current bpf_ktime_get_boot_ns",
+    "allow_mask must not intersect absolute_deny_mask",
+    "explicit deny overrides allow",
+    "required validity flags must all be present"
+  ],
+
+  "writes_to_live_maps": false,
+  "interlock": "KEEP_CLOSED"
+}

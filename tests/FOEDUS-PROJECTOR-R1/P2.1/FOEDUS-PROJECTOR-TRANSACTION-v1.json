@@ -1,0 +1,39 @@
+{
+  "schema": "arda.foedus.projector_transaction.v1",
+  "status": "QUALIFICATION_ONLY",
+
+  "states": [
+    "PREPARED",
+    "MAP_WRITTEN",
+    "COMMITTED",
+    "ABORTED"
+  ],
+
+  "ordering": [
+    "verify signed projection",
+    "pack kernel ABI",
+    "durably record PREPARED intent",
+    "perform backend write",
+    "record MAP_WRITTEN",
+    "consume replay nonce",
+    "record COMMITTED"
+  ],
+
+  "recovery": {
+    "prepared_without_map_row": "ABORT",
+    "prepared_with_exact_map_row": "COMMIT_LEDGER_AND_TRANSACTION",
+    "map_written_with_exact_map_row": "COMMIT_LEDGER_AND_TRANSACTION",
+    "exact_map_row_and_ledger_present": "COMMIT_TRANSACTION",
+    "map_value_mismatch": "FAIL_CLOSED"
+  },
+
+  "properties": {
+    "duplicate_nonce_rejected": true,
+    "map_mismatch_fails_closed": true,
+    "crash_after_map_write_recoverable": true,
+    "crash_after_ledger_recoverable": true,
+    "live_bpf_backend": false
+  },
+
+  "interlock": "KEEP_CLOSED"
+}

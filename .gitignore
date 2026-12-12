@@ -1,0 +1,10 @@
+build-art/
+*.o
+*.skel.h
+__pycache__/
+*.pyc
+tests/FOEDUS-PROJECTOR-R1/P2.2/vmlinux-btf.raw.txt
+tests/FOEDUS-PROJECTOR-R1/P2.3/vmlinux-btf.raw.txt
+qual/true
+*.key
+*.pem

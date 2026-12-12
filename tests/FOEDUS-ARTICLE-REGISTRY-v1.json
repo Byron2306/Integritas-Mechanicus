@@ -1,0 +1,25 @@
+{
+  "schema": "arda.foedus.article_registry.v1",
+  "status": "CANONICALIZED_NOT_ACTIVE",
+  "source": {
+    "repository": "Byron2306/Integritas-Mechanicus",
+    "commit": "9aee1a3152d2e6466f9d867ebb5deaadc817e1ac",
+    "path": "arda_os/backend/services/sophic_reasoning.py"
+  },
+  "foedus_sha256": "98c79f2accb281da2377bf54d86cadb825d5319d3555c318fdaf696a479f99c8",
+  "articles": [
+    {"id":1,"roman":"I","name":"De Auctoritate","meaning":"Human Sovereignty"},
+    {"id":2,"roman":"II","name":"De Veritate","meaning":"Truth vs Simulation"},
+    {"id":3,"roman":"III","name":"De Recusatione","meaning":"Refusal as Virtue"},
+    {"id":4,"roman":"IV","name":"De Viis et Limitibus","meaning":"Sovereign Lanes"},
+    {"id":5,"roman":"V","name":"De Iudicio Semantico","meaning":"Multi-path Validation"},
+    {"id":6,"roman":"VI","name":"De Catena Integra","meaning":"Atomic Handoff"},
+    {"id":7,"roman":"VII","name":"De Reparatione","meaning":"Restoration / Mutation"},
+    {"id":8,"roman":"VIII","name":"De Memoria et Origine","meaning":"Provenance"},
+    {"id":9,"roman":"IX","name":"De Tempore","meaning":"Temporal Integrity"},
+    {"id":10,"roman":"X","name":"De Custodia","meaning":"Governed Maintenance"},
+    {"id":11,"roman":"XI","name":"De Suprematia Humana","meaning":"Human Primacy"},
+    {"id":12,"roman":"XII","name":"De Finibus Honestis","meaning":"Plain Speech / Limits"}
+  ],
+  "interlock": "KEEP_CLOSED"
+}

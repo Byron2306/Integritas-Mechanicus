@@ -1,0 +1,380 @@
+
+=== KERNEL IDENTITY ===
+Linux debian 6.12.111-valinor #1 SMP PREEMPT_DYNAMIC Wed Oct  7 23:23:01 SAST 2026 x86_64 GNU/Linux
+6.12.111-valinor
+VALINOR_KERNEL_IDENTITY=PASS
+
+=== ACTIVE LSM STACK ===
+lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm
+=== LIVE ARDA PROGRAM ===
+32: lsm  name arda_sovereign_ignition  tag cdbb44aae863a8f0  gpl
+	loaded_at 2026-12-10T07:12:08+0200  uid 0
+	xlated 1544B  jited 912B  memlock 4096B  map_ids 13,19,18,12,14,16,20,17
+	btf_id 215
+
+=== BTF PRESENCE ===
+-r--r--r-- 1 root root 4.8M Dec 10 17:03 /sys/kernel/btf/vmlinux
+VMLINUX_BTF=PASS
+
+=== DUMP RAW BTF ONCE ===
+BTF_RAW_LINES=267745
+
+=== DISCOVER BPF-LSM TARGET SYMBOLS ===
+[58225] FUNC 'bpf_lsm_bpf' type_id=58224 linkage=static
+[58227] FUNC 'bpf_lsm_bpf_map' type_id=58226 linkage=static
+[58229] FUNC 'bpf_lsm_bpf_map_create' type_id=58228 linkage=static
+[58230] FUNC 'bpf_lsm_bpf_map_free' type_id=42008 linkage=static
+[58232] FUNC 'bpf_lsm_bpf_prog' type_id=58231 linkage=static
+[58233] FUNC 'bpf_lsm_bpf_prog_free' type_id=41941 linkage=static
+[58235] FUNC 'bpf_lsm_bpf_prog_load' type_id=58234 linkage=static
+[58237] FUNC 'bpf_lsm_bpf_token_capable' type_id=58236 linkage=static
+[58239] FUNC 'bpf_lsm_bpf_token_cmd' type_id=58238 linkage=static
+[58241] FUNC 'bpf_lsm_bpf_token_create' type_id=58240 linkage=static
+[58243] FUNC 'bpf_lsm_bpf_token_free' type_id=58242 linkage=static
+[58244] FUNC 'bpf_lsm_bprm_check_security' type_id=54760 linkage=static
+[58274] FUNC 'bpf_lsm_file_open' type_id=54778 linkage=static
+[58275] FUNC 'bpf_lsm_file_permission' type_id=54786 linkage=static
+[58348] FUNC 'bpf_lsm_inode_permission' type_id=58347 linkage=static
+[58365] FUNC 'bpf_lsm_inode_rename' type_id=58364 linkage=static
+[58370] FUNC 'bpf_lsm_inode_setattr' type_id=58369 linkage=static
+[58380] FUNC 'bpf_lsm_inode_unlink' type_id=56055 linkage=static
+[58461] FUNC 'bpf_lsm_ptrace_access_check' type_id=54825 linkage=static
+[58483] FUNC 'bpf_lsm_sb_mount' type_id=54831 linkage=static
+[58491] FUNC 'bpf_lsm_sb_umount' type_id=54835 linkage=static
+[58531] FUNC 'bpf_lsm_socket_bind' type_id=54854 linkage=static
+[58532] FUNC 'bpf_lsm_socket_connect' type_id=54854 linkage=static
+[58533] FUNC 'bpf_lsm_socket_create' type_id=54857 linkage=static
+[58541] FUNC 'bpf_lsm_socket_recvmsg' type_id=54871 linkage=static
+[58542] FUNC 'bpf_lsm_socket_sendmsg' type_id=54873 linkage=static
+[58551] FUNC 'bpf_lsm_task_fix_setgid' type_id=58550 linkage=static
+[58554] FUNC 'bpf_lsm_task_fix_setuid' type_id=58550 linkage=static
+[58566] FUNC 'bpf_lsm_task_prctl' type_id=58565 linkage=static
+
+=== REQUIRED WAVE-A HOOK CENSUS ===
+WAVE_A
+  bprm_check_security=PRESENT
+  file_open=PRESENT
+  file_permission=PRESENT
+  inode_permission=PRESENT
+  inode_unlink=PRESENT
+  inode_rename=PRESENT
+  inode_setattr=PRESENT
+WAVE_A_PRESENT_COUNT=7
+WAVE_A_TOTAL=7
+
+=== WAVE-B PROCESS/CREDENTIAL HOOK CENSUS ===
+WAVE_B
+  ptrace_access_check=PRESENT
+  task_fix_setuid=PRESENT
+  task_fix_setgid=PRESENT
+  task_prctl=PRESENT
+  cred_prepare=PRESENT
+  cred_transfer=PRESENT
+
+=== WAVE-C NETWORK HOOK CENSUS ===
+WAVE_C
+  socket_create=PRESENT
+  socket_bind=PRESENT
+  socket_connect=PRESENT
+  socket_listen=PRESENT
+  socket_accept=PRESENT
+  socket_sendmsg=PRESENT
+  socket_recvmsg=PRESENT
+
+=== WAVE-D SELF-PROTECTION / MOUNT CENSUS ===
+WAVE_D
+  bpf=PRESENT
+  bpf_map=PRESENT
+  bpf_prog=PRESENT
+  locked_down=PRESENT
+  sb_mount=PRESENT
+  sb_umount=PRESENT
+  move_mount=PRESENT
+
+=== FEATURE PROBE ===
+eBPF program_type lsm is available
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_d_path
+	- bpf_get_current_task_btf
+	- bpf_get_current_pid_tgid
+	- bpf_get_current_cgroup_id
+	- bpf_ktime_get_boot_ns
+	- bpf_get_current_task_btf
+
+=== HELPER REQUIREMENT MATRIX ===
+BPF_GET_CURRENT_TASK_BTF=MENTIONED
+BPF_GET_CURRENT_CGROUP_ID=MENTIONED
+BPF_GET_CURRENT_PID_TGID=MENTIONED
+BPF_KTIME_GET_BOOT_NS=MENTIONED
+BPF_D_PATH=MENTIONED
+
+=== TASK / EXECUTABLE BTF STRUCTURE PROBE ===
+33808:struct cred;
+35423:	const struct cred *subj_cred;
+36324:	const struct cred *cred;
+36673:	const struct cred *f_cred;
+36700:	const struct cred *cred;
+39326:	const struct cred *sk_peer_cred;
+52020:	const struct cred *cred;
+64075:	const struct cred *cred;
+65047:	struct cred *cred;
+65346:	const struct cred *cred;
+78625:	const struct cred *cred;
+81628:	struct cred *cred;
+82051:	int lbs_cred;
+84264:struct mm_struct {
+84324:		struct file *exe_file;
+84351:	struct file *exe_file;
+89549:	const struct cred *so_cred;
+89683:	const struct cred *rpc_cred;
+89686:struct rpc_cred;
+89708:	struct rpc_cred *tk_op_cred;
+89797:	const struct cred *cred;
+89894:	const struct cred *cred;
+89895:	struct rpc_cred *ll_cred;
+89970:	const struct cred *cred;
+90004:	const struct cred *cred;
+90050:	const struct cred *cred;
+90218:	const struct cred *cred;
+90238:	const struct cred *cred;
+90660:	const struct cred *cred;
+93622:	int nr_cgroups;
+93645:	unsigned int nr_cgroups;
+99672:	const struct cred *cred;
+100374:	const struct cred *cl_cred;
+100390:	const struct cred *cr_cred;
+100451:	struct rpc_cred *rq_cred;
+107289:	struct svc_cred rq_cred;
+108666:struct task_struct {
+108788:	const struct cred *ptracer_cred;
+108789:	const struct cred *real_cred;
+108790:	const struct cred *cred;
+108841:	struct css_set *cgroups;
+108924:	struct css_set *cgroups;
+
+=== CURRENT CONCORDIA LSM HOOKS ===
+136:SEC("lsm/bprm_check_security")
+137:int BPF_PROG(arda_sovereign_ignition, struct linux_binprm *bprm, int ret)
+
+=== CURRENT CONCORDIA MAPS ===
+31:struct {
+32:    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+33:    __uint(max_entries, 1);
+34:    __type(key, __u32);
+35:    __type(value, struct arda_digest_buffer);
+36:} arda_dig_work SEC(".maps");
+73:struct {
+74:    __uint(type, BPF_MAP_TYPE_HASH);
+75:    __uint(max_entries, 1024);
+76:    __type(key, struct arda_identity);
+77:    __type(value, __u32);
+78:} arda_harmony_map SEC(".maps");
+80:struct {
+81:    __uint(type, BPF_MAP_TYPE_ARRAY);
+82:    __uint(max_entries, 1);
+83:    __type(key, __u32);
+84:    __type(value, __u32);
+85:} arda_state_map SEC(".maps");
+87:struct {
+88:    __uint(type, BPF_MAP_TYPE_ARRAY);
+89:    __uint(max_entries, 1);
+90:    __type(key, __u32);
+91:    __type(value, __u64);
+92:} arda_deny_count SEC(".maps");
+94:struct {
+95:    __uint(type, BPF_MAP_TYPE_HASH);
+96:    __uint(max_entries, 8192);
+97:    __type(key, struct arda_verity_identity_key);
+98:    __type(value, __u32);
+99:} arda_verity_identity_map SEC(".maps");
+101:struct {
+102:    __uint(type, BPF_MAP_TYPE_HASH);
+103:    __uint(max_entries, 1024);
+104:    __type(key, __u64);
+105:    __type(value, __u64);
+106:} arda_active_generation_map SEC(".maps");
+108:struct {
+109:    __uint(type, BPF_MAP_TYPE_HASH);
+110:    __uint(max_entries, 8192);
+111:    __type(key, struct arda_measured_exec_key);
+112:    __type(value, __u32);
+113:} arda_measured_exec_map SEC(".maps");
+115:struct {
+116:    __uint(type, BPF_MAP_TYPE_ARRAY);
+117:    __uint(max_entries, 1);
+118:    __type(key, __u32);
+119:    __type(value, struct arda_policy_state);
+120:} arda_policy_state_map SEC(".maps");
+122:struct {
+123:    __uint(type, BPF_MAP_TYPE_ARRAY);
+124:    __uint(max_entries, 1);
+125:    __type(key, __u32);
+126:    __type(value, __u32);
+127:} arda_lockdown_map SEC(".maps");
+129:struct {
+130:    __uint(type, BPF_MAP_TYPE_ARRAY);
+131:    __uint(max_entries, 1);
+132:    __type(key, __u32);
+133:    __type(value, struct arda_last_deny_event);
+134:} arda_last_deny_event_map SEC(".maps");
+
+=== LIVE MAP IDS ===
+--- MAP 12 ---
+12: hash  name arda_harmony_ma  flags 0x0
+	key 16B  value 4B  max_entries 1024  memlock 92352B
+	btf_id 215
+--- MAP 13 ---
+13: array  name arda_state_map  flags 0x0
+	key 4B  value 4B  max_entries 1  memlock 272B
+	btf_id 215
+--- MAP 14 ---
+14: array  name arda_deny_count  flags 0x0
+	key 4B  value 8B  max_entries 1  memlock 272B
+	btf_id 215
+--- MAP 16 ---
+16: hash  name arda_active_gen  flags 0x0
+	key 8B  value 8B  max_entries 1024  memlock 84064B
+	btf_id 215
+--- MAP 17 ---
+17: hash  name arda_measured_e  flags 0x0
+	key 32B  value 4B  max_entries 8192  memlock 854400B
+	btf_id 215
+--- MAP 18 ---
+18: array  name arda_policy_sta  flags 0x0
+	key 4B  value 16B  max_entries 1  memlock 280B
+	btf_id 215
+--- MAP 19 ---
+19: array  name arda_lockdown_m  flags 0x0
+	key 4B  value 4B  max_entries 1  memlock 272B
+	btf_id 215
+--- MAP 20 ---
+20: array  name arda_last_deny_  flags 0x0
+	key 4B  value 40B  max_entries 1  memlock 304B
+	btf_id 215
+
+=== BOOTTIME CLOCK SANITY ===
+CLOCK_BOOTTIME_AVAILABLE=True
+CLOCK_BOOTTIME_NS=35472092804584
+
+=== NO-MUTATION CHECK ===
+0f763f0ded1b283f229fb6a73403cd52e5ad9e3dd14eccc685389f3df0ac05af  /home/byron/CONCORDIA-BUILD.cbgPRiZa/arda_physical_lsm.capacity.c
+7c7862e9a3863cc08c178254fa80f9007363fd5a88b64d7e8d6509fb03b81944  /home/byron/CONCORDIA-BUILD.cbgPRiZa/arda_physical_lsm.capacity.o
+32: lsm  name arda_sovereign_ignition  tag cdbb44aae863a8f0  gpl
+	loaded_at 2026-12-10T07:12:08+0200  uid 0
+	xlated 1544B  jited 912B  memlock 4096B  map_ids 13,19,18,12,14,16,20,17
+	btf_id 215
+
+=== SEAL RECONNAISSANCE ===
+68b51d2c4b21052c7349af5a33bdeb2ac9da48172c526731c0e8d0e93192f515  /home/byron/CONCORDIA-BUILD.cbgPRiZa/FOEDUS-PROJECTOR-R1/P2.2/VALINOR-FOEDUS-CAPABILITIES.txt
+969d7769213690a4c30e72217900e2c95c06e3e0ffc46d8a136e1c5ae4beaed0  /home/byron/CONCORDIA-BUILD.cbgPRiZa/FOEDUS-PROJECTOR-R1/P2.2/vmlinux-btf.raw.txt
+57828b90eec58aec732aa3c9d14326a918e7ec6a7d9d253192d4acb5134dfd99  /home/byron/CONCORDIA-BUILD.cbgPRiZa/FOEDUS-PROJECTOR-R1/P2.2/bpftool-feature-probe.txt
+
+=== P2.2 RESULT ===
+VALINOR_BTF_RECONNAISSANCE=COMPLETE
+HOOK_MUTATIONS=0
+BPF_MAP_WRITES=0
+KERNEL_MUTATIONS=0
+LIVE_BPF_MUTATIONS=0
+GEN14_INTERLOCK=KEEP_CLOSED
