@@ -9,6 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent; REPO = HERE.parent.parent
 G14 = Path(os.path.expanduser('~/arda-gen13-prep/out/g14-request.json'))
 INSTALLED = Path('/etc/arda/gen14-admission/reviewed-request.json')
+RESTORE = Path('/run/arda/ring0-restore.json')     # world-readable ring0 restore receipt of THIS boot
 REL = '/usr/lib/arda/releases/gen15-foedus-r1'          # proposed; created by root at G4-equivalent staging
 sha = lambda b: hashlib.sha256(b).hexdigest()
 canonical = lambda o: json.dumps(o, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
@@ -16,6 +17,14 @@ sums = dict(reversed(l.split()) for l in (REPO / 'build-art/SHA256SUMS.gen15').r
 src = lambda rel: sha((REPO / rel).read_bytes())
 req = json.loads(G14.read_bytes())
 assert req['generation'] == 14 and req['activation_plan']['scope_id'] == 3303
+# The live prior is what ring0 restored on THIS boot (gen12 deployment 8af1964a on 09a9bf12), not the gen14
+# activation of the 7 Dec boot (scope 3303), which did not survive the 10 Dec reboot.
+live = json.loads(RESTORE.read_bytes()) if os.access(RESTORE, os.R_OK) else None
+live_prior = (dict(generation=live['generation'], boot_id=live['boot_id'], scope_id=live['current_cgroup_kernel_id'],
+                   deployment_sha256=live['deployment_sha256'], manifest_id=live['manifest_id'],
+                   source_scope_id=live['source_cgroup_kernel_id'], note='derived read-only; re-derive on the activation boot')
+              if live else 'PENDING_RING0_RESTORE_RECEIPT')
+assert live is None or live['generation'] == 12, 'live ring0 prior is not gen12; re-plan'
 g14_manifest = {k: req['manifest'][k] for k in ('manifest_id', 'generation', 'node_id', 'cgroup_kernel_id', 'policy_generation')}
 gen15_artifacts = {
     f'{REL}/arda_os/backend/services/bpf/arda_physical_lsm.foedus-gen15.o': sums['arda_physical_lsm.foedus-gen15.o'],
@@ -39,18 +48,22 @@ out.update(
     manifest='PENDING_G4_GEN15_MANIFEST (root: released builder, --generation 15, ring0 cgroup inode of the activation boot)',
     manifest_id='PENDING_G4_GEN15_MANIFEST', manifest_digest='PENDING_G4_GEN15_MANIFEST',
     measured_entry_count='PENDING_G4 (gen14 had %d; gen15 adds no exec path to the ring0 scope)' % req['measured_entry_count'],
-    activation_plan=dict(action='activate', generation=15, prior_generation=14, node_id='debian',
+    activation_plan=dict(action='activate', generation=15, prior_generation=12, node_id='debian',
                          manifest_digest='PENDING_G4_GEN15_MANIFEST', manifest_id='PENDING_G4_GEN15_MANIFEST',
-                         scope_id='PENDING_LIVE_RING0_SCOPE (3303 on the gen14 boot)', scope_path=req['activation_plan']['scope_path']),
+                         scope_id='PENDING_LIVE_RING0_SCOPE (%s on boot %s; re-derive: gen15_admission.py derive)' % (
+                             live['current_cgroup_kernel_id'] if live else '?', live['boot_id'][:8] if live else '?'), scope_path=req['activation_plan']['scope_path']),
     predecessor_checkpoint=dict(generation=14, manifest_id=req['manifest_id'], manifest_digest=req['manifest_digest'],
                                 release_directory=req['release_directory'], work_directory=req['work_directory']),
     predecessor_request_sha256=sha(INSTALLED.read_bytes()) if os.access(INSTALLED, os.R_OK) else 'PENDING_INSTALLED_GEN14_REQUEST_SHA256',
     added_measured_paths=[], redirected_measured_paths=[],
     staged_artifact_count=len(d['artifacts']),
-    blockers=['BYRON_EXPLICIT_GO_REQUIRED', 'GEN15_QUALIFICATION_RUN_PASS_REQUIRED', 'GEN15_RELEASE_DIRECTORY_INSTALL_AND_JOURNALED_STAGE_PENDING',
-              'GEN15_MANIFEST_G4_PENDING', 'GEN15_ADMISSION_RUNTIME_PENDING (gen14-host-bootstrap / witnesses are gen14-specific)',
-              'WITNESS_ENROLLMENT_POLICY_EXPIRES_2026-12-16T14:52+02:00', 'OPERATOR_AND_WITNESS_REQUEST_REVIEW_PENDING',
-              'CF_HSS_LEAF_7_AND_REKOR_ENTRY_SPEND_REQUIRED', 'LIVE_GEN15_EVIDENCE_AND_PERMIT_REQUIRED'],
+    live_prior=live_prior,
+    blockers=['BYRON_EXPLICIT_GO_REQUIRED', 'ACTIVE_GENERATION_MAP_STALE_ROWS_CLEANUP_REQUIRED (postboot leak, map full since 13 Dec 20:38 SAST)',
+              'GEN15_RELEASE_DIRECTORY_INSTALL_AND_JOURNALED_STAGE_PENDING', 'GEN15_CUTOVER_RECEIPT_PENDING',
+              'GEN15_MANIFEST_G4_PENDING', 'GEN15_WITNESS_CODE_DEPLOY_PENDING (witness-gen15 on GitHub/HF, cf-gen15.patch on CF)',
+              'WITNESS_ENROLLMENT_EPOCH2_RENEWAL_REQUIRED (epoch 1 expires 2026-12-16T14:52+02:00; CF renewal spends leaf 7)',
+              'OPERATOR_AND_WITNESS_REQUEST_REVIEW_PENDING',
+              'CF_HSS_LEAF_8_AND_ONE_REKOR_ENTRY_SPEND_REQUIRED (admission vote)', 'LIVE_GEN15_EVIDENCE_AND_PERMIT_REQUIRED'],
     gen15=dict(
         program='FOEDUS P3.1E3 exec-enforce (Sophia article covenant), production candidate',
         source_branch='feature/foedus-gen15', object_sha256=sums['arda_physical_lsm.foedus-gen15.o'],
@@ -64,7 +77,7 @@ out.update(
                      'policy_state_map', 'lockdown_map', 'last_deny_event_map'],
         pins_new=['concordia_dig_work', 'foedus_projection_map', 'foedus_enrolment_map', 'foedus_task_identity_map', 'foedus_deny_stats'],
         authority_overlay_sha256=src('gen15/release-overlay/arda_os/backend/services/arda_bpf_authority.py'),
-        cf_hss_leaf_to_spend=7, gen14_reference=dict(manifest=g14_manifest, txid='f3e1d97498f646eb8325593efdbae56e')))
+        cf_hss_leaves=dict(renewal=7, admission_vote=8, qualification_run='PASS 03113d3 (no spend)'), gen14_reference=dict(manifest=g14_manifest, txid='f3e1d97498f646eb8325593efdbae56e')))
 raw = canonical(out) + b'\n'
 (HERE / 'gen15-request.DRAFT.json').write_bytes(raw)
 print(json.dumps(dict(draft=str(HERE / 'gen15-request.DRAFT.json'), draft_sha256=sha(raw), object=out['gen15']['object_sha256'],

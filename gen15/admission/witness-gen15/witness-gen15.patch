@@ -1,0 +1,693 @@
+diff -ruN base/arda_quorum/generation.py wit/arda_quorum/generation.py
+--- base/arda_quorum/generation.py	1970-01-01 02:00:00.000000000 +0200
++++ wit/arda_quorum/generation.py	2026-12-14 16:02:31.481692251 +0200
+@@ -0,0 +1,14 @@
++"""Generation profile for the gen15 FOEDUS admission runtime (derived from gen14 by
++gen15/admission/witness-gen15/make_witness_gen15.py). The only place generation literals live."""
++TARGET = 15
++PRIOR = 12            # live ring0 selector after the signed gen12 boot restore (gen14 is not boot-persistent)
++BOOT_GENERATION = 12  # generation of the signed boot deployment / ring0 restore receipt
++ARTIFACTS = 574
++ENTRIES = 137
++STAGE_INPUT = "inputs/generation15-staging-request.json"
++# Set to sha256 of the sealed g15-40 request before the runtime package is built; fails closed until then.
++REVIEWED_REQUEST_SHA256 = "PENDING_SEALED_GEN15_REQUEST_SHA256"
++TARGET_OBJECT_SHA256 = "ca9aac7a64092d7555a4ca40d09df798b2c1824d463af14c8290fe4490e035fe"
++CUTOVER_RECEIPT = "/run/arda/foedus-gen15-cutover.json"
++CUTOVER_SCHEMA = "arda.foedus.gen15_cutover.v1"
++GEN15_LINK_PINS = ("foedus_gen15_bprm_link", "foedus_gen15_file_open_link")
+diff -ruN base/arda_quorum/proposal.py wit/arda_quorum/proposal.py
+--- base/arda_quorum/proposal.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/arda_quorum/proposal.py	2026-12-14 16:02:31.481692251 +0200
+@@ -1,8 +1,9 @@
+-"""Bind unsigned review proposals to the reviewed generation-14 checkpoint."""
++"""Bind unsigned review proposals to the reviewed generation checkpoint (arda_quorum.generation)."""
+ import secrets
++from . import generation as GEN
+ from .quorum import canonical,strict_load,sha,need,hex64,enrollment
+ 
+-REVIEWED_REQUEST_SHA256='2965b8eae264b3026d8c35c0af980187b3dbb98e1a39835aaf4b166ba3360c3f'
++REVIEWED_REQUEST_SHA256=GEN.REVIEWED_REQUEST_SHA256
+ MANIFEST_FIELDS=('schema_version','manifest_id','generation','node_id','policy_generation','audience',
+     'attestation_result_id','attestation_evidence_digest','issued_at','expires_at','entries')
+ 
+@@ -11,21 +12,21 @@
+     need(hex64(expected_sha256) and sha(raw)==expected_sha256,'staging_request_pin')
+     request=strict_load(raw)
+     need(request['status']=='SEALED_UNSIGNED' and request['production_authorized'] is False
+-         and request['interlock']=='KEEP_CLOSED' and request['generation']==14,'staging_state')
++         and request['interlock']=='KEEP_CLOSED' and request['generation']==GEN.TARGET,'staging_state')
+     m=request['manifest'];d=request['deployment'];artifacts=d['artifacts']
+     need(all(request[k]==m[k]==d[k] for k in ('generation','manifest_id','node_id')),'staging_identity')
+     md='sha256:'+sha(canonical({k:m[k] for k in MANIFEST_FIELDS}))
+     need(md==request['manifest_digest']==d['manifest_digest'],'staging_manifest_digest')
+-    need(type(artifacts) is dict and len(artifacts)==request['staged_artifact_count']==569,'staging_artifact_count')
++    need(type(artifacts) is dict and len(artifacts)==request['staged_artifact_count']==GEN.ARTIFACTS,'staging_artifact_count')
+     need(all(type(path) is str and path.startswith('/') and '..' not in path.split('/') and hex64(digest) for path,digest in artifacts.items()),'staging_artifact_shape')
+     need(artifacts[d['bpf_object_path']]==request['candidate_object_sha256'],'staging_object_binding')
+-    entries=m['entries'];need(len(entries)==request['measured_entry_count']==137,'staging_measurement_count')
++    entries=m['entries'];need(len(entries)==request['measured_entry_count']==GEN.ENTRIES,'staging_measurement_count')
+     need(len({e['path'] for e in entries})==len(entries),'staging_duplicate_measurement')
+     for entry in entries:
+         if entry['path'] in artifacts:
+             need(entry['workload_digest']=='sha256:'+artifacts[entry['path']],'staging_measured_artifact_binding')
+     need(d['production_admission_authorized'] is False,'staging_admission_closed')
+-    return dict(generation=14,manifest_id=m['manifest_id'],manifest_digest=md,
++    return dict(generation=GEN.TARGET,manifest_id=m['manifest_id'],manifest_digest=md,
+         deployment_sha256=sha(canonical(d)),artifact_root_sha256=sha(canonical(artifacts)),
+         staging_request_sha256=sha(raw),machine_id_sha256=d['subject_machine_id_sha256'],boot_id=request['boot_id'])
+ 
+diff -ruN base/arda_quorum/provider_runtime.py wit/arda_quorum/provider_runtime.py
+--- base/arda_quorum/provider_runtime.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/arda_quorum/provider_runtime.py	2026-12-14 16:02:31.481692251 +0200
+@@ -1,4 +1,5 @@
+ """Load operator-pinned public configuration and provider-held runtime secrets."""
++from . import generation as GEN
+ import os
+ from pathlib import Path
+ import re
+@@ -49,7 +50,7 @@
+     need(type(value) is str,'provider_private_key_secret_missing')
+     private=unbase64(value,16384)
+     return ReviewWitness(provider=provider,policy_bytes=policy_bytes,
+-        policy_file_sha256=config['policy_file_sha256'],stage_bytes=(root/'inputs/generation14-staging-request.json').read_bytes(),
++        policy_file_sha256=config['policy_file_sha256'],stage_bytes=(root/GEN.STAGE_INPUT).read_bytes(),
+         stage_request_sha256=config['stage_request_sha256'],verifier_pem=(public/'verifier-public.pem').read_bytes(),
+         ak_pem=(public/'ak-public.pem').read_bytes(),approved_pcrs=strict_load((public/'approved-pcrs.json').read_bytes()),
+         private_key_der=private,source_root=root,source_manifest_bytes=(root/'REVIEWED_SOURCE_FILES.json').read_bytes(),
+diff -ruN base/tests/provider_fixtures.py wit/tests/provider_fixtures.py
+--- base/tests/provider_fixtures.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/tests/provider_fixtures.py	2026-12-14 16:02:31.481692251 +0200
+@@ -12,7 +12,7 @@
+     def start(cls):
+         pq.QuorumTests.setUpClass();att.R13BridgeTests.setUpClass()
+         cls.policy_bytes=q.canonical(pq.QuorumTests.policy)
+-        stage=q.strict_load((ROOT/'inputs/generation14-staging-request.json').read_bytes());d=stage['deployment']
++        stage=q.strict_load((ROOT/'inputs/generation15-staging-request.json').read_bytes());d=stage['deployment']
+         for k,v in att.R13BridgeTests.pins.items():
+             if k in ('verifier_spki_sha256','ak_spki_sha256','policy_sha256'):d['r13_'+k]=v
+         cls.stage_bytes=q.canonical(stage);cls.stage_pin=q.sha(cls.stage_bytes)
+diff -ruN base/tests/test_canary_admission.py wit/tests/test_canary_admission.py
+--- base/tests/test_canary_admission.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tests/test_canary_admission.py	2026-12-14 16:02:31.481692251 +0200
+@@ -195,7 +195,7 @@
+                                   'revalidate_paths', 'evidence_sha256'})
+ 
+     def test_real_staging_request_fixture_evaluates_all_137_rows(self):
+-        request = json.loads((ROOT / 'inputs/generation14-staging-request.json').read_text())
++        request = json.loads((ROOT / 'inputs/generation15-staging-request.json').read_text())
+         entries = request['manifest']['entries']
+         over = {}
+         for e in entries:
+diff -ruN base/tests/test_gen14_host_package.py wit/tests/test_gen14_host_package.py
+--- base/tests/test_gen14_host_package.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tests/test_gen14_host_package.py	2026-12-14 16:02:31.481692251 +0200
+@@ -27,7 +27,7 @@
+         self.member.write_bytes(b"MARK = 1\n")
+         self.member.chmod(0o600)
+         self.manifest = self.root / "runtime-manifest.json"
+-        self.body = dict(schema="arda.gen14.host_runtime.v1", python=boot.platform_identity(),
++        self.body = dict(schema="arda.gen15.host_runtime.v1", python=boot.platform_identity(),
+                          files={"app/x.py": h(self.member.read_bytes())})
+         self.refresh()
+ 
+diff -ruN base/tests/test_gen14_host_preflight.py wit/tests/test_gen14_host_preflight.py
+--- base/tests/test_gen14_host_preflight.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tests/test_gen14_host_preflight.py	2026-12-14 16:02:31.481692251 +0200
+@@ -25,9 +25,10 @@
+                                  minimum_map_capacity=8192, minimum_free_rows=256, **r13)
+         self.expected = dict(boot_id=self.boot, machine_id_sha256="2" * 64)
+         self.trusted = dict(current_boot_deployment_sha256="4" * 64)
+-        self.target = dict(self.boot_payload, generation=14, manifest_id="fixture-14")
+-        self.plan = dict(action="activate", scope_id=3245, scope_path=self.ring, generation=14,
+-                         prior_generation=12, node_id="debian", manifest_id="fixture-14",
++        self.target = dict(self.boot_payload, generation=15, manifest_id="fixture-15",
++                           artifacts={obj: "ca9aac7a64092d7555a4ca40d09df798b2c1824d463af14c8290fe4490e035fe"})
++        self.plan = dict(action="activate", scope_id=3245, scope_path=self.ring, generation=15,
++                         prior_generation=12, node_id="debian", manifest_id="fixture-15",
+                          manifest_digest="sha256:" + "6" * 64)
+         self.restore = dict(ok=True, boot_id=self.boot, scope_path=self.ring, generation=12,
+                             manifest_id="fixture-12", deployment_sha256="4" * 64,
+@@ -54,7 +55,8 @@
+                              selector=12, mode=3, lockdown=0,
+                              policy=hashlib.sha256(self.policy.encode()).digest()[:8]
+                              + bytes.fromhex("0700000001000000"),
+-                             maps=self.maps, link=(3, 32))
++                             maps=self.maps, link=(3, 32),
++                             gen15=dict(boot_id=self.boot, object_sha256="ca9aac7a64092d7555a4ca40d09df798b2c1824d463af14c8290fe4490e035fe"))
+ 
+     def verify(self):
+         return host.checkpoint(self.trusted, self.expected, self.plan, self.target,
+diff -ruN base/tests/test_gen14_permit_authority.py wit/tests/test_gen14_permit_authority.py
+--- base/tests/test_gen14_permit_authority.py	2026-12-07 00:39:03.000000000 +0200
++++ wit/tests/test_gen14_permit_authority.py	2026-12-14 16:02:31.481692251 +0200
+@@ -13,7 +13,7 @@
+ ROOT = Path(__file__).resolve().parents[1]
+ CTX, CERT, BUNDLE = "a" * 64, "b" * 64, "c" * 64
+ BOOT = "ae384e3f-5809-47e8-ad15-6f26fed88302"
+-PLAN = {"action": "activate", "scope_id": 50797, "scope_path": pa.RING, "generation": 14,
++PLAN = {"action": "activate", "scope_id": 50797, "scope_path": pa.RING, "generation": 15,
+         "prior_generation": 12, "node_id": "debian",
+         "manifest_id": "measured-" + "1" * 32, "manifest_digest": "sha256:" + "2" * 64}
+ 
+@@ -78,7 +78,7 @@
+ 
+     def test_tamper_refused(self):
+         env = self.issue()
+-        for field, value in (("scope_id", 1), ("generation", 15), ("boot_id", "11111111-1111-1111-1111-111111111111"),
++        for field, value in (("scope_id", 1), ("generation", 14), ("boot_id", "11111111-1111-1111-1111-111111111111"),
+                              ("expires_at", self.now + 200)):
+             bad = copy.deepcopy(env)
+             bad["payload"][field] = value
+@@ -98,7 +98,7 @@
+             self.issue(ttl=301)
+         for k, v in (("generation", 13), ("prior_generation", 11), ("action", "rollback"),
+                      ("scope_path", "/sys/fs/cgroup/x"), ("node_id", "acer")):
+-            with self.assertRaisesRegex(ValueError, "plan_not_gen12_to_gen14"):
++            with self.assertRaisesRegex(ValueError, "plan_not_gen12_to_gen15"):
+                 self.issue(plan=dict(PLAN, **{k: v}))
+         with self.assertRaisesRegex(ValueError, "plan_fields"):
+             self.issue(plan=dict(PLAN, extra=1))
+diff -ruN base/tests/test_manifest_dag.py wit/tests/test_manifest_dag.py
+--- base/tests/test_manifest_dag.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tests/test_manifest_dag.py	2026-12-14 16:02:31.481692251 +0200
+@@ -14,7 +14,7 @@
+ from arda_quorum import proposal  # noqa: E402
+ from arda_quorum.quorum import canonical, sha  # noqa: E402
+ 
+-REQUEST = ROOT / 'inputs/generation14-staging-request.json'
++REQUEST = ROOT / 'inputs/generation15-staging-request.json'
+ 
+ 
+ def d(x):
+@@ -33,7 +33,7 @@
+         v2 = md.bindings_v2(self.artifacts, flat_root=bound['artifact_root_sha256'])
+         self.assertEqual(v2['artifact_root_sha256'], sha(canonical(self.artifacts)))
+         self.assertNotIn('artifact_dag_root_sha256', bound)  # what witnesses sign is unchanged
+-        self.assertEqual(v2['artifact_count'], 569)
++        self.assertEqual(v2['artifact_count'], 574)
+         with self.assertRaisesRegex(ValueError, 'flat_artifact_root_mismatch'):
+             md.bindings_v2(self.artifacts, flat_root='0' * 64)
+ 
+diff -ruN base/tests/test_production_admission.py wit/tests/test_production_admission.py
+--- base/tests/test_production_admission.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tests/test_production_admission.py	2026-12-14 16:02:31.481692251 +0200
+@@ -34,7 +34,7 @@
+         cls.r13 = test_r13_bridge.R13BridgeTests
+         cls.r13.setUpClass(boot_id="4a52cc20-d85c-486c-8e5c-6a27ac78eb1f")
+         cls.pq = test_quorum.QuorumTests
+-        request = json.loads((ROOT / "inputs/generation14-staging-request.json").read_bytes())
++        request = json.loads((ROOT / "inputs/generation15-staging-request.json").read_bytes())
+         request["boot_id"] = cls.r13.boot
+         request["manifest"]["cgroup_kernel_id"] = 77
+         request["deployment"].update(r13_policy_sha256=cls.r13.pins["policy_sha256"],
+@@ -87,11 +87,11 @@
+         self.after_rekor()
+         return subprocess.CompletedProcess(args, self.rekor_exit)
+ 
+-    def permit(self, *, domain=b"ARDA/GEN14/ADMISSION-AUTHORIZATION/v1\0", **overrides):
++    def permit(self, *, domain=b"ARDA/GEN15/ADMISSION-AUTHORIZATION/v1\0", **overrides):
+         context_hash, cert_hash, bundle_hash = (sha(canonical(self.context)), sha(canonical(self.cert)),
+                                                  sha(self.fixture.bundle_path.read_bytes()))
+         permit_id = gate.bound_permit_id(context_hash, cert_hash, bundle_hash)
+-        payload = dict(self.plan, schema="arda.gen14.admission_permit.v1", permit_id=permit_id,
++        payload = dict(self.plan, schema="arda.gen15.admission_permit.v1", permit_id=permit_id,
+                        boot_id=self.r13.boot, issued_at=1000, expires_at=1100,
+                        context_sha256=context_hash, certificate_sha256=cert_hash,
+                        rekor_bundle_sha256=bundle_hash,
+@@ -125,7 +125,7 @@
+     def test_exact_chain_consumes_once_and_journals_evidence_with_projection(self):
+         result = self.execute()
+         self.assertEqual(result["phase"], "COMMITTED")
+-        self.assertEqual(self.guest.active_generation(), 14)
++        self.assertEqual(self.guest.active_generation(), 15)
+         self.assertEqual(self.reviews(), 1)
+         row, = self.guest.journal.rows()
+         kinds = [op["kind"] for op in row["operations"]]
+@@ -159,10 +159,10 @@
+             result = self.execute(coordinator=writer)
+             write_store.assert_called_once()
+         self.assertEqual(result["phase"], "COMMITTED")
+-        self.assertEqual(self.guest.active_generation(), 14)
++        self.assertEqual(self.guest.active_generation(), 15)
+         events = [op["kind"] for op in self.guest.journal.rows()[0]["operations"]]
+         self.assertLess(events.index("production_admission_evidence"), events.index("guest_selector_write"))
+-        self.assertEqual(calls, [14])
++        self.assertEqual(calls, [15])
+         evidence = next(op for op in self.guest.journal.rows()[0]["operations"]
+                         if op["kind"] == "production_admission_evidence")
+         self.assertEqual(evidence["details"]["canary_admission"]["verdict"], "ADMIT")
+diff -ruN base/tests/test_proposal.py wit/tests/test_proposal.py
+--- base/tests/test_proposal.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/tests/test_proposal.py	2026-12-14 16:02:31.481692251 +0200
+@@ -8,19 +8,19 @@
+ ROOT=Path(__file__).resolve().parents[1]
+ 
+ class ProposalTests(unittest.TestCase):
+-    def setUp(self):self.raw=(ROOT/'inputs/generation14-staging-request.json').read_bytes()
++    def setUp(self):self.raw=(ROOT/'inputs/generation15-staging-request.json').read_bytes()
+     def test_actual_generation14_binding(self):
+         result=p.validate_request(self.raw,p.REVIEWED_REQUEST_SHA256)
+-        self.assertEqual(result['generation'],14)
+-        self.assertEqual(result['manifest_digest'],'sha256:381d6ac72a53bf04de639c7d73e75fb11760c94f922b955b63d5ec3ea54924e0')
++        self.assertEqual(result['generation'],15)
++        self.assertEqual(result['manifest_digest'],json.loads(self.raw)['manifest_digest'])
+     def test_unreviewed_request_refused(self):
+         with self.assertRaises(ValueError):p.validate_request(self.raw+b' ',p.REVIEWED_REQUEST_SHA256)
+     def test_internal_manifest_tamper_refused_even_if_request_rehashed(self):
+-        data=json.loads(self.raw);data['manifest']['generation']=15;raw=canonical(data)
++        data=json.loads(self.raw);data['manifest']['generation']=16;raw=canonical(data)
+         with self.assertRaises(ValueError):p.validate_request(raw,hashlib.sha256(raw).hexdigest())
+     def test_artifact_and_measured_entry_mismatch_refused(self):
+         data=json.loads(self.raw)
+-        path=data['added_measured_paths'][0];data['deployment']['artifacts'][path]='0'*64
++        path=next(e['path'] for e in data['manifest']['entries'] if e['path'] in data['deployment']['artifacts']);data['deployment']['artifacts'][path]='0'*64
+         raw=canonical(data)
+         with self.assertRaises(ValueError):p.validate_request(raw,hashlib.sha256(raw).hexdigest())
+     def test_draft_without_enrollment_or_evidence_cannot_be_signed_as_ready(self):
+diff -ruN base/tests/test_provider_runtime.py wit/tests/test_provider_runtime.py
+--- base/tests/test_provider_runtime.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/tests/test_provider_runtime.py	2026-12-14 16:02:31.481692251 +0200
+@@ -15,7 +15,7 @@
+     def tearDownClass(cls):F.stop()
+     def setup_runtime(self,provider):
+         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);root=Path(tmp.name)
+-        (root/'inputs').mkdir();(root/'inputs/generation14-staging-request.json').write_bytes(F.stage_bytes)
++        (root/'inputs').mkdir();(root/'inputs/generation15-staging-request.json').write_bytes(F.stage_bytes)
+         public=root/'providers/public-r13';public.mkdir(parents=True)
+         (public/'verifier-public.pem').write_bytes(att.R13BridgeTests.public)
+         (public/'ak-public.pem').write_bytes(att.R13BridgeTests.ak_public)
+diff -ruN base/tests/test_provider_witness.py wit/tests/test_provider_witness.py
+--- base/tests/test_provider_witness.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/tests/test_provider_witness.py	2026-12-14 16:02:31.481692251 +0200
+@@ -43,7 +43,7 @@
+     def test_every_staging_binding_is_enforced(self):
+         witness=self.witness('hf')
+         for field in q.BINDINGS-{'r13_evidence_sha256'}:
+-            req=copy.deepcopy(F.request);req['proposal'][field]=15 if field=='generation' else 'substituted'
++            req=copy.deepcopy(F.request);req['proposal'][field]=16 if field=='generation' else 'substituted'
+             with self.subTest(field=field),self.assertRaises(ValueError):witness.review(req)
+     def test_missing_or_fake_attestation_refused(self):
+         witness=self.witness('hf')
+diff -ruN base/tests/test_shadow_admission.py wit/tests/test_shadow_admission.py
+--- base/tests/test_shadow_admission.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tests/test_shadow_admission.py	2026-12-14 16:02:31.481692251 +0200
+@@ -183,7 +183,7 @@
+         root = self.fixture.root
+         boot = root / "boot_id"
+         boot.write_text("17e16991-6f3d-460a-a30c-ebd9c218e427\n")
+-        request = shadow_admission.ROOT / "inputs/generation14-staging-request.json"
++        request = shadow_admission.ROOT / "inputs/generation15-staging-request.json"
+         args = ["--request", str(request)]
+         for name in ("plan", "certificate", "capture", "permit", "enrollment",
+                      "release-public-key", "shadow-public-key", "r13-verifier-public-key", "r13-ak-public-key",
+diff -ruN base/tools/build_gen14_host_package.py wit/tools/build_gen14_host_package.py
+--- base/tools/build_gen14_host_package.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tools/build_gen14_host_package.py	2026-12-14 16:02:31.481692251 +0200
+@@ -14,7 +14,7 @@
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ APP = (
+-    "arda_quorum/__init__.py", "arda_quorum/crypto.py", "arda_quorum/journal.py",
++    "arda_quorum/__init__.py", "arda_quorum/crypto.py", "arda_quorum/generation.py", "arda_quorum/journal.py",
+     "arda_quorum/proposal.py", "arda_quorum/quorum.py", "arda_quorum/r13_bridge.py",
+     "arda_quorum/r13_protocol.py", "tools/gen14_host_preflight.py", "tools/gen14_host_activation.py",
+     "tools/production_admission.py", "tools/verify_rekor_commitment.py",
+@@ -97,7 +97,7 @@
+ 
+ 
+ def stage(repo, packages, out_parent):
+-    work = Path(tempfile.mkdtemp(dir=out_parent, prefix="arda-gen14-runtime-"))
++    work = Path(tempfile.mkdtemp(dir=out_parent, prefix="arda-gen15-runtime-"))
+     try:
+         payload = work / "payload"
+         payload.mkdir(mode=0o700)
+@@ -162,9 +162,9 @@
+         os.umask(0o077)
+         packages = package_dir(args.sigstore_python)
+         work, pin, bootstrap = stage(ROOT, packages, args.out_parent.resolve(strict=True))
+-        print("GEN14_RUNTIME_STAGE=" + str(work), flush=True)
+-        print("GEN14_RUNTIME_MANIFEST_SHA256=" + pin, flush=True)
+-        print("GEN14_RUNTIME_BOOTSTRAP_SHA256=" + bootstrap, flush=True)
++        print("GEN15_RUNTIME_STAGE=" + str(work), flush=True)
++        print("GEN15_RUNTIME_MANIFEST_SHA256=" + pin, flush=True)
++        print("GEN15_RUNTIME_BOOTSTRAP_SHA256=" + bootstrap, flush=True)
+         result = subprocess.run(
+             [sys.executable, "-I", "-S", "-B", str(work / boot.LAUNCHER.name),
+              "smoke", str(work / "payload"), "--pin", pin],
+diff -ruN base/tools/finalize_enrollment.py wit/tools/finalize_enrollment.py
+--- base/tools/finalize_enrollment.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/tools/finalize_enrollment.py	2026-12-14 16:02:31.481692251 +0200
+@@ -11,6 +11,7 @@
+ from arda_quorum.crypto import Backends
+ from arda_quorum.quorum import canonical,strict_load,sha,hex64,need
+ from arda_quorum.proposal import validate_request
++from arda_quorum.generation import STAGE_INPUT
+ ROOT=Path(__file__).resolve().parents[1]
+ 
+ def read(path,cap=65536):
+@@ -30,7 +31,7 @@
+             need(raw==canonical(record),'canonical_registration_required');records.append(record);pins[provider]=getattr(a,provider+'_pin')
+         result=assemble(c,records,pins,epoch=a.epoch,now=int(time.time()),backends=Backends())
+         need(re.fullmatch('[0-9a-f]{40}',a.github_commit),'approved_github_commit_required')
+-        stage=(ROOT/'inputs/generation14-staging-request.json').read_bytes();stage_pin=sha(stage);validate_request(stage,stage_pin)
++        stage=(ROOT/STAGE_INPUT).read_bytes();stage_pin=sha(stage);validate_request(stage,stage_pin)
+         source=(ROOT/'REVIEWED_SOURCE_FILES.json').read_bytes()
+         need(strict_load(source)['request_sha256']==stage_pin,'source_manifest_stage_binding')
+         policy=canonical(result['policy']);files={'enrollment.json':policy,'enrollment-result.json':canonical(result)}
+diff -ruN base/tools/gen14_host_activation.py wit/tools/gen14_host_activation.py
+--- base/tools/gen14_host_activation.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tools/gen14_host_activation.py	2026-12-14 16:02:31.481692251 +0200
+@@ -18,7 +18,7 @@
+ 
+ 
+ PROJECTION_DB = Path("/var/lib/arda/projection/arda_measured_generation.sqlite3")
+-REVIEW_DB = Path("/var/lib/arda/gen14-admission/review.sqlite3")
++REVIEW_DB = Path("/var/lib/arda/gen15-admission/review.sqlite3")
+ INBOX = APPROVAL / "evidence"
+ 
+ INPUTS = {
+diff -ruN base/tools/gen14_host_bootstrap.py wit/tools/gen14_host_bootstrap.py
+--- base/tools/gen14_host_bootstrap.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tools/gen14_host_bootstrap.py	2026-12-14 16:02:31.481692251 +0200
+@@ -14,11 +14,11 @@
+ import sysconfig
+ 
+ 
+-SCHEMA = "arda.gen14.host_runtime.v1"
++SCHEMA = "arda.gen15.host_runtime.v1"
+ MANIFEST = "runtime-manifest.json"
+-APPROVAL = Path("/etc/arda/gen14-admission")
+-RELEASES = Path("/usr/lib/arda/gen14-admission/releases")
+-LAUNCHER = Path("/usr/local/libexec/arda/gen14-host-bootstrap.py")
++APPROVAL = Path("/etc/arda/gen15-admission")
++RELEASES = Path("/usr/lib/arda/gen15-admission/releases")
++LAUNCHER = Path("/usr/local/libexec/arda/gen15-host-bootstrap.py")
+ MAX_FILES = 16000
+ MAX_BYTES = 200 * 1024 * 1024
+ CLOSED = {"production_authorized": False, "interlock": "KEEP_CLOSED"}
+@@ -206,7 +206,7 @@
+         if args.command == "activate":
+             from tools.gen14_host_activation import run_activation
+             result = run_activation(root)
+-            print(json.dumps(dict(result, status="GEN14_HOST_ACTIVATION_COMMITTED",
++            print(json.dumps(dict(result, status="GEN15_HOST_ACTIVATION_COMMITTED",
+                                   runtime_manifest_sha256=pin, production_authorized=True),
+                              sort_keys=True))
+             return 0
+@@ -215,16 +215,16 @@
+             approved_request = APPROVAL / "reviewed-request.json"
+             parents(approved_request)
+             snapshot = read_only_host_checkpoint(read_file(approved_request, 0, 8 << 20)[0])
+-            result = dict(status="GEN14_HOST_CHECKPOINT_PASS", snapshot=snapshot)
++            result = dict(status="GEN15_HOST_CHECKPOINT_PASS", snapshot=snapshot)
+         else:
+-            result = dict(status="GEN14_RUNTIME_STAGE_SMOKE_PASS", mounted_host_state=False)
++            result = dict(status="GEN15_RUNTIME_STAGE_SMOKE_PASS", mounted_host_state=False)
+         print(json.dumps(dict(result, runtime_manifest_sha256=pin, files=files,
+                               sigstore="4.5.0", **CLOSED), sort_keys=True))
+         return 0
+     except (OSError, ValueError, KeyError, TypeError, RuntimeError, ImportError,
+             sqlite3.Error, subprocess.SubprocessError) as exc:
+         if args.command == "activate":
+-            print(json.dumps(dict(status="GEN14_HOST_ACTIVATION_NOT_CONFIRMED",
++            print(json.dumps(dict(status="GEN15_HOST_ACTIVATION_NOT_CONFIRMED",
+                                   reason=str(exc)), sort_keys=True))
+             return 1
+         print(json.dumps(dict(status="REFUSE", reason=str(exc), **CLOSED), sort_keys=True))
+diff -ruN base/tools/gen14_host_preflight.py wit/tools/gen14_host_preflight.py
+--- base/tools/gen14_host_preflight.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tools/gen14_host_preflight.py	2026-12-14 16:02:31.481692251 +0200
+@@ -1,4 +1,4 @@
+-"""Read-only host checkpoint for a future measured Gen14 entry point.
++"""Read-only host checkpoint for the measured Gen15 (FOEDUS) entry point.
+ 
+ No executable CLI, installer, signing, provisioning or publication path.
+ Import this only from the separately reviewed and protected release.
+@@ -9,6 +9,7 @@
+ import struct
+ import time
+ 
++from arda_quorum import generation as GEN
+ from arda_quorum.quorum import hex64, need, sha, strict_load
+ from backend.services.production_files import protected_bytes
+ from backend.services.projection_journal import TERMINAL
+@@ -16,13 +17,15 @@
+ 
+ 
+ PROFILE = Path("/etc/arda/production-profile.json")
+-APPROVAL = Path("/etc/arda/gen14-admission")
++APPROVAL = Path("/etc/arda/gen15-admission")
+ RESTORE = Path("/run/arda/ring0-restore.json")
+ AUTHORITY = Path("/run/arda/ring0-ready.authority.json")
+ READY = Path("/run/arda/ring0-ready")
+ BOOT = Path("/proc/sys/kernel/random/boot_id")
+ MACHINE = Path("/etc/machine-id")
+ LINK = Path("/sys/fs/bpf/arda/authority_link")
++CUTOVER = Path(GEN.CUTOVER_RECEIPT)
++GEN15_LINKS = tuple(LINK.parent / n for n in GEN.GEN15_LINK_PINS)
+ COHORTS = ("measured_exec_map", "verity_identity_map")
+ MAPS = frozenset((*COHORTS, "active_generation_map", "state_map", "policy_state_map", "lockdown_map"))
+ BASELINE_FIELDS = ("node_id", "subject_machine_id_sha256", "boot_scope_path", "policy_generation",
+@@ -44,27 +47,30 @@
+     """Correlate the independent signed boot, journal, receipts and live kernel."""
+     p, boot = deployment.payload, expected["boot_id"]
+     need(deployment.sha256 == trusted["current_boot_deployment_sha256"]
+-         and p["generation"] == 12 and p["production_admission_authorized"] is False
++         and p["generation"] == GEN.BOOT_GENERATION and p["production_admission_authorized"] is False
+          and plan["scope_path"] == p["boot_scope_path"] == RING
+          and p["node_id"] == plan["node_id"]
+          and p["subject_machine_id_sha256"] == expected["machine_id_sha256"]
+-         and plan["action"] == "activate" and plan["generation"] == 14
+-         and plan["prior_generation"] == 12, "host_signed_gen12_boot_binding")
++         and plan["action"] == "activate" and plan["generation"] == GEN.TARGET
++         and plan["prior_generation"] == GEN.PRIOR, "host_signed_gen12_boot_binding")
+     need(all(p[k] == target[k] for k in BASELINE_FIELDS), "host_target_boot_baseline_mismatch")
+-    need(p["artifacts"][p["bpf_object_path"]] == target["artifacts"][target["bpf_object_path"]],
+-         "host_target_bpf_not_attached")
++    # gen15 is stacked over the boot program before admission: the target object is the pinned
++    # gen15 object and both gen15 links are attached to the ids in the root-owned cutover receipt.
++    need(target["artifacts"][target["bpf_object_path"]] == GEN.TARGET_OBJECT_SHA256
++         and live["gen15"]["object_sha256"] == GEN.TARGET_OBJECT_SHA256
++         and live["gen15"]["boot_id"] == boot, "host_target_bpf_not_attached")
+     need(live["boot_id"] == boot and live["scope_id"] == plan["scope_id"]
+          and live["machine_id_sha256"] == expected["machine_id_sha256"]
+-         and live["selector"] == 12 and live["mode"] == 3 and live["lockdown"] == 0,
++         and live["selector"] == GEN.PRIOR and live["mode"] == 3 and live["lockdown"] == 0,
+          "host_live_boot_scope_or_policy")
+     prefix, rules, flags = struct.unpack("<8sII", live["policy"])
+     need(prefix.hex() == sha(p["policy_generation"].encode())[:16]
+          and rules > 0 and flags == 1, "host_live_policy_binding")
+     need(restore["ok"] is True and restore["boot_id"] == boot
+          and restore["deployment_sha256"] == deployment.sha256
+-         and restore["scope_path"] == RING and restore["generation"] == 12
++         and restore["scope_path"] == RING and restore["generation"] == GEN.BOOT_GENERATION
+          and restore["manifest_id"] == p["manifest_id"]
+-         and restore["active_generation"] == {"cgroup_kernel_id": plan["scope_id"], "generation": 12}
++         and restore["active_generation"] == {"cgroup_kernel_id": plan["scope_id"], "generation": GEN.BOOT_GENERATION}
+          and restore["current_cgroup_kernel_id"] == plan["scope_id"]
+          and restore["enforcement_mode"] == "scoped_strict", "host_restore_receipt")
+     pair = (authority["link_id"], authority["program_id"])
+@@ -101,11 +107,11 @@
+     free = max(p["minimum_free_rows"], target["minimum_free_rows"])
+     for name in COHORTS:
+         need(maps[name]["target_rows"] == 0, "host_target_rows_already_present")
+-        need(maps[name]["capacity"] >= capacity and maps[name]["free"] >= free + 137,
++        need(maps[name]["capacity"] >= capacity and maps[name]["free"] >= free + GEN.ENTRIES,
+              "host_target_map_headroom")
+     return dict(boot_id=boot, machine_id_sha256=live["machine_id_sha256"],
+                 boot_deployment_sha256=deployment.sha256, scope_id=plan["scope_id"],
+-                scope_path=RING, live_selector=12)
++                scope_path=RING, live_selector=GEN.PRIOR)
+ 
+ 
+ def read_live(plan, authority):
+@@ -116,6 +122,14 @@
+                                                expected_program_id=pair[1])
+     boot, scope = BOOT.read_text().strip(), cgroup_kernel_id(RING)
+     check_link()
++    receipt = strict_load(protected_input(CUTOVER, 4096))
++    need(type(receipt) is dict and receipt.keys() == {"schema", "boot_id", "object_sha256", "bprm_link_id",
++         "bprm_prog_id", "file_open_link_id", "file_open_prog_id"} and receipt["schema"] == GEN.CUTOVER_SCHEMA,
++         "host_gen15_cutover_receipt")
++    check_gen15 = lambda: [verify_pinned_lsm_link(path, expected_link_id=receipt[k + "_link_id"],
++                                                  expected_program_id=receipt[k + "_prog_id"])
++                           for path, k in zip(GEN15_LINKS, ("bprm", "file_open"))]
++    check_gen15()
+     with ExitStack() as close:
+         maps = {}
+         details = {}
+@@ -135,10 +149,12 @@
+         live = dict(boot_id=boot, scope_id=scope, machine_id_sha256=sha(protected_input(MACHINE, 4096).strip()),
+                     selector=int_entry("active_generation_map", struct.pack("<Q", scope)),
+                     mode=int_entry("state_map", bytes(4)), lockdown=int_entry("lockdown_map", bytes(4)),
+-                    policy=maps["policy_state_map"].read(bytes(4)), maps=details, link=pair)
++                    policy=maps["policy_state_map"].read(bytes(4)), maps=details, link=pair,
++                    gen15=dict(boot_id=receipt["boot_id"], object_sha256=receipt["object_sha256"]))
+         for m in maps.values():
+             m.assert_pin_identity()
+         check_link()
++        check_gen15()
+         need(BOOT.read_text().strip() == boot and cgroup_kernel_id(RING) == scope,
+              "host_boot_or_scope_changed_during_read")
+         return live
+diff -ruN base/tools/gen14_inbox.py wit/tools/gen14_inbox.py
+--- base/tools/gen14_inbox.py	2026-12-07 00:39:03.000000000 +0200
++++ wit/tools/gen14_inbox.py	2026-12-14 16:02:31.481692251 +0200
+@@ -30,7 +30,7 @@
+ KINDS = {
+     "review": ("arda-review-inbox/", "request.json", "arda.github.review_inbox.v1"),
+     "rekor": ("arda-rekor-inbox/", "rekor-request.json", "arda.rekor.commitment_inbox.v1"),
+-    "permit": ("arda-gen14-permit-inbox/", "permit-request.json", "arda.gen14.permit_inbox.v1"),
++    "permit": ("arda-gen14-permit-inbox/", "permit-request.json", "arda.gen15.permit_inbox.v1"),
+ }
+ PERMIT_FIELDS = {"certificate_sha256", "rekor_bundle_sha256", "permit_id", "not_after"}
+ 
+diff -ruN base/tools/gen14_permit_authority.py wit/tools/gen14_permit_authority.py
+--- base/tools/gen14_permit_authority.py	2026-12-07 00:39:03.000000000 +0200
++++ wit/tools/gen14_permit_authority.py	2026-12-14 16:02:31.481692251 +0200
+@@ -28,6 +28,9 @@
+ import os
+ from pathlib import Path
+ import re
++
++TARGET_GENERATION = 15  # must equal arda_quorum.generation.TARGET
++PRIOR_GENERATION = 12   # must equal arda_quorum.generation.PRIOR
+ import subprocess
+ import sys
+ import tempfile
+@@ -40,9 +43,9 @@
+ KEY_SECRET = "ARDA_GEN14_PERMIT_ED25519_PKCS8_B64"
+ RUN_TITLE = "ARDA Gen14 permit "
+ # The two domains below must equal tools/production_admission.py (cross-checked in tests).
+-ID_DOMAIN = b"ARDA/GEN14/ADMISSION-PERMIT/v1\0"
+-SIGNING_DOMAIN = b"ARDA/GEN14/ADMISSION-AUTHORIZATION/v1\0"
+-SCHEMA = "arda.gen14.admission_permit.v1"
++ID_DOMAIN = b"ARDA/GEN15/ADMISSION-PERMIT/v1\0"
++SIGNING_DOMAIN = b"ARDA/GEN15/ADMISSION-AUTHORIZATION/v1\0"
++SCHEMA = "arda.gen15.admission_permit.v1"
+ RING = "/sys/fs/cgroup/system.slice/arda-ring0.service"
+ NODE = "debian"
+ PLAN_FIELDS = frozenset({"action", "scope_id", "scope_path", "generation", "prior_generation",
+@@ -55,8 +58,8 @@
+ MIN_WINDOW = 5  # a permit clipped to not_after must still leave this many seconds
+ INBOX_PREFIX = "arda-gen14-permit-inbox/"
+ INBOX_FILE = "permit-request.json"
+-INBOX_SCHEMA = "arda.gen14.permit_inbox.v1"
+-READY_SCHEMA = "arda.gen14.permit_ready.v1"
++INBOX_SCHEMA = "arda.gen15.permit_inbox.v1"
++READY_SCHEMA = "arda.gen15.permit_ready.v1"
+ INBOX_REQUEST_FIELDS = frozenset({"certificate_sha256", "rekor_bundle_sha256", "permit_id", "not_after"})
+ INBOX_DEADLINE = 540
+ ARTIFACT_PREFIX = "arda-gen14-admission-permit-"
+@@ -107,14 +110,14 @@
+ 
+ def check_plan(plan):
+     require(type(plan) is dict and plan.keys() == PLAN_FIELDS, "plan_fields")
+-    require(plan["action"] == "activate" and type(plan["generation"]) is int and plan["generation"] == 14
+-            and type(plan["prior_generation"]) is int and plan["prior_generation"] == 12
++    require(plan["action"] == "activate" and type(plan["generation"]) is int and plan["generation"] == TARGET_GENERATION
++            and type(plan["prior_generation"]) is int and plan["prior_generation"] == PRIOR_GENERATION
+             and plan["scope_path"] == RING and plan["node_id"] == NODE
+             and type(plan["scope_id"]) is int and 0 < plan["scope_id"] < 1 << 64
+             and type(plan["manifest_id"]) is str
+             and re.fullmatch(r"measured-[0-9a-f]{32}", plan["manifest_id"])
+             and type(plan["manifest_digest"]) is str
+-            and re.fullmatch(r"sha256:[0-9a-f]{64}", plan["manifest_digest"]), "plan_not_gen12_to_gen14")
++            and re.fullmatch(r"sha256:[0-9a-f]{64}", plan["manifest_digest"]), "plan_not_gen12_to_gen15")
+     return plan
+ 
+ 
+diff -ruN base/tools/inspect_r13_configuration.py wit/tools/inspect_r13_configuration.py
+--- base/tools/inspect_r13_configuration.py	2026-12-06 22:56:05.000000000 +0200
++++ wit/tools/inspect_r13_configuration.py	2026-12-14 16:02:31.481692251 +0200
+@@ -27,7 +27,7 @@
+ def main():
+     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--state-dir',type=Path,default=Path.home()/'.local/state/arda-r13-cloudflare')
+     args=parser.parse_args()
+-    raw=(ROOT/'inputs/generation14-staging-request.json').read_bytes();validate_request(raw,REVIEWED_REQUEST_SHA256)
++    raw=(ROOT/'inputs/generation15-staging-request.json').read_bytes();validate_request(raw,REVIEWED_REQUEST_SHA256)
+     deployment=strict_load(raw)['deployment']
+     expected=dict(verifier_spki_sha256=deployment['r13_verifier_spki_sha256'],policy_sha256=deployment['r13_policy_sha256'],
+         ak_spki_sha256=deployment['r13_ak_spki_sha256'],node_id=deployment['r13_subject_node_id'])
+diff -ruN base/tools/postboot_r13.py wit/tools/postboot_r13.py
+--- base/tools/postboot_r13.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tools/postboot_r13.py	2026-12-14 16:02:31.481692251 +0200
+@@ -141,7 +141,7 @@
+ 
+ def main(argv=None):
+     parser = argparse.ArgumentParser(description=__doc__)
+-    parser.add_argument("--request", type=Path, default=ROOT / "inputs/generation14-staging-request.json")
++    parser.add_argument("--request", type=Path, default=ROOT / "inputs/generation15-staging-request.json")
+     for name in ("verifier-public-key", "ak-public-key", "approved-pcrs"):
+         parser.add_argument("--" + name, type=Path, required=True)
+     modes = parser.add_mutually_exclusive_group(required=True)
+diff -ruN base/tools/production_admission.py wit/tools/production_admission.py
+--- base/tools/production_admission.py	2026-12-06 23:01:18.000000000 +0200
++++ wit/tools/production_admission.py	2026-12-14 16:02:31.481692251 +0200
+@@ -1,4 +1,5 @@
+-"""Gen12-to-Gen14 admission candidate. No CLI, signing, or live configuration."""
++"""Gen12-to-Gen15 admission candidate (profile: arda_quorum.generation). No CLI, signing, or live configuration."""
++from arda_quorum import generation as GEN
+ import base64
+ from dataclasses import dataclass
+ from pathlib import Path
+@@ -17,13 +18,13 @@
+ from tools import verify_rekor_commitment as rekor
+ 
+ 
+-SCHEMA = "arda.gen14.admission_context.v1"
++SCHEMA = "arda.gen15.admission_context.v1"
+ RING = "/sys/fs/cgroup/system.slice/arda-ring0.service"
+ CONTEXT_PINS = {"request_sha256", "current_boot_deployment_sha256", "enrollment_sha256",
+                 "release_key_pem_sha256", "rekor_policy_sha256"}
+-ID_DOMAIN = b"ARDA/GEN14/ADMISSION-PERMIT/v1\0"
+-PERMIT_SCHEMA = "arda.gen14.admission_permit.v1"
+-PERMIT_SIGNING_DOMAIN = b"ARDA/GEN14/ADMISSION-AUTHORIZATION/v1\0"
++ID_DOMAIN = b"ARDA/GEN15/ADMISSION-PERMIT/v1\0"
++PERMIT_SCHEMA = "arda.gen15.admission_permit.v1"
++PERMIT_SIGNING_DOMAIN = b"ARDA/GEN15/ADMISSION-AUTHORIZATION/v1\0"
+ PERMIT_BINDINGS = ("context_sha256", "certificate_sha256", "rekor_bundle_sha256")
+ 
+ 
+@@ -93,8 +94,8 @@
+     request = strict_load(request_raw)
+     plan = request["activation_plan"]
+     validate_plan(plan)
+-    need(plan["action"] == "activate" and plan["generation"] == 14
+-         and plan["prior_generation"] == 12 and plan["scope_path"] == RING,
++    need(plan["action"] == "activate" and plan["generation"] == GEN.TARGET
++         and plan["prior_generation"] == GEN.PRIOR and plan["scope_path"] == RING,
+          "admission_transition_scope")
+     need(all(plan[key] == expected[key] for key in ("manifest_id", "manifest_digest", "generation"))
+          and plan["node_id"] == request["node_id"]
+@@ -132,10 +133,10 @@
+     def check_live():
+         wanted = dict(boot_id=expected["boot_id"], machine_id_sha256=expected["machine_id_sha256"],
+                       boot_deployment_sha256=trusted["current_boot_deployment_sha256"],
+-                      scope_id=plan["scope_id"], scope_path=plan["scope_path"], live_selector=12)
++                      scope_id=plan["scope_id"], scope_path=plan["scope_path"], live_selector=GEN.PRIOR)
+         need(journal.boot_id() == wanted["boot_id"]
+              and canonical(live_snapshot()) == canonical(wanted), "admission_live_context_changed")
+-        need(coordinator.adapter.active(plan["scope_id"]) == 12, "admission_prior_selector_changed")
++        need(coordinator.adapter.active(plan["scope_id"]) == GEN.PRIOR, "admission_prior_selector_changed")
+ 
+     check_live()
+     now = time.check(journal.clock())
+@@ -169,7 +170,7 @@
+          and permit.payload["permit_id"] == bound_permit_id(context_sha256, digest, bundle_digest),
+          "admission_permit_context_certificate_rekor_binding")
+     binding = {
+-        "schema": "arda.gen14.admission_binding.v1",
++        "schema": "arda.gen15.admission_binding.v1",
+         "context_sha256": context_sha256,
+         "request_sha256": expected["staging_request_sha256"],
+         "r13_capture_sha256": expected["r13_evidence_sha256"],
+@@ -191,6 +192,6 @@
+         check_live()
+         applied = coordinator.apply(plan, permit, admission_binding=binding)
+         need(applied["phase"] == "COMMITTED"
+-             and coordinator.adapter.active(plan["scope_id"]) == 14,
++             and coordinator.adapter.active(plan["scope_id"]) == GEN.TARGET,
+              "admission_projection_completion_not_verified")
+         return dict(applied, binding=binding)

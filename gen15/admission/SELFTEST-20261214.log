@@ -1,0 +1,13 @@
+PASS artifact pins
+WITNESS_GEN15_APPLIED 24 files
+PASS witness transform on a private copy  /tmp/g15-selftest-_si7a_19/g15-witness-cjkh4j8b/wit
+PASS g15-40 --rehearsal: gen15 request sealed and validated  sha=cf4f9f562809b006 manifest=measured-c6c658df85cb9b93213ade4caa468956 artifacts=574
+PASS patched witness tests (rehearsal request): every failure beyond baseline is the R13 fixture boot binding  Ran 326 tests in 26.751s; baseline failing=6; patched-only=['test_provider_http.ProviderHTTPTests.test_private_gateway_auth_and_application_auth_have_separate_headers', 'test_provider_http.ProviderHTTPTests.test_real_http_vote_has_assigned_algorithm_and_closed_authority', 'test_provider_runtime.ProviderRuntimeTests.test_hf_loads_pinned_runtime_config_and_provider_secret', 'test_provider_runtime.ProviderRuntimeTests.test_hf_selects_key_named_secret_from_pinned_policy', 'test_provider_witness.ProviderWitnessTests.test_caller_mutation_after_construction_does_not_change_policy']; unexplained=[]
+PASS patched witness tests (variant, R13 fixture boot): no failure beyond baseline  Ran 326 tests in 29.890s; fixture boot=['b08f1e0e-6397-440f-a0ad-73313b7bf87c']; failing=6; beyond baseline=[]
+PASS g15-41/45: context + disposable-key permit accepted, negatives refused  admission_context, verify_admission_permit, expired refused, future refused, other scope refused, gen14 plan refused, signer gen14 plan refused, signer prior 14 refused
+PASS offline guard refuses /etc writes
+PASS offline guard refuses network
+PASS g15_collect.py generated from the current gen14 collector  G15_COLLECT_CURRENT
+PASS g15_collect collect --rehearse --stop-before activate (offline world)    "status": "OK_STOPPED_BEFORE_ACTIVATE", |   "stopped_before": "activate" | }
+PASS g15_collect collect --rehearse through guest activation (offline world)    "status": "ACTIVATED", |   "stopped_before": null | }
+GEN15_ADMISSION_SELFTEST=PASS (11/11)
