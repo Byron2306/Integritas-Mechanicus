@@ -25,7 +25,12 @@ RING = '/sys/fs/cgroup/system.slice/arda-ring0.service'
 RESTORE = Path('/run/arda/ring0-restore.json')
 G14_MANIFEST_ID = 'measured-0d7eb35c7b7548e7b213b7415e3e2f12'   # active gen14 record, 137 paths
 G14_REQUEST = HOME / 'arda-gen13-prep/out/g14-request.json'    # the request gen14 activated with
-G12_DEPLOYMENT_SHA256 = '8af1964a2c8632f9f384402e648c272c8ad057887dbcbf3f27ee7e722d7f2210'
+# D1(a) 14 Dec 2026: the gen12 boot deployment re-signed with R13 policy a032e84c (deployment_id b0d4ba5c…, run 49358518505, PR #37).
+# Previous (R13 policy b3e9b811): 8af1964a2c8632f9f384402e648c272c8ad057887dbcbf3f27ee7e722d7f2210
+G12_DEPLOYMENT_SHA256 = '0bd6731aff002d490a800099d713f895026dcd8fdb654c6a0e43b5b7cbd13456'
+G12_DEPLOYMENT_SHA256_PREVIOUS = '8af1964a2c8632f9f384402e648c272c8ad057887dbcbf3f27ee7e722d7f2210'
+R13_POLICY_SHA256 = 'a032e84c59dc06079531240121fd72a77ebf6fdbdffea3c86837b40dfb6cb82a'
+R13_POLICY_SHA256_PREVIOUS = 'b3e9b811e00eea0e27e20ae30ba555aee78fc1d3fae64fbad3a25ea129825f5e'
 DRAFT = HERE / 'gen15-request.DRAFT.json'
 
 GEN = dict(target=15, prior=12, boot_generation=12, artifacts=574, entries=137)

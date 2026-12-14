@@ -12,6 +12,8 @@ INSTALLED = Path('/etc/arda/gen14-admission/reviewed-request.json')
 RESTORE = Path('/run/arda/ring0-restore.json')     # world-readable ring0 restore receipt of THIS boot
 REL = '/usr/lib/arda/releases/gen15-foedus-r1'          # proposed; created by root at G4-equivalent staging
 sha = lambda b: hashlib.sha256(b).hexdigest()
+sys.path.insert(0, str(HERE))
+from gen15_common import G12_DEPLOYMENT_SHA256, R13_POLICY_SHA256, R13_POLICY_SHA256_PREVIOUS
 canonical = lambda o: json.dumps(o, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
 sums = dict(reversed(l.split()) for l in (REPO / 'build-art/SHA256SUMS.gen15').read_text().split('\n') if l.strip())
 src = lambda rel: sha((REPO / rel).read_bytes())
@@ -25,6 +27,8 @@ live_prior = (dict(generation=live['generation'], boot_id=live['boot_id'], scope
                    source_scope_id=live['source_cgroup_kernel_id'], note='derived read-only; re-derive on the activation boot')
               if live else 'PENDING_RING0_RESTORE_RECEIPT')
 assert live is None or live['generation'] == 12, 'live ring0 prior is not gen12; re-plan'
+# D1(a): ring0 must have restored the RE-SIGNED gen12 deployment (R1 + reboot R3), else the preflight BASELINE_FIELDS r13_policy check fails.
+assert live is None or live['deployment_sha256'] == G12_DEPLOYMENT_SHA256, 'ring0 restored deployment %s, expected the re-signed %s (R1/R3 not done?)' % (live['deployment_sha256'][:8], G12_DEPLOYMENT_SHA256[:8])
 g14_manifest = {k: req['manifest'][k] for k in ('manifest_id', 'generation', 'node_id', 'cgroup_kernel_id', 'policy_generation')}
 gen15_artifacts = {
     f'{REL}/arda_os/backend/services/bpf/arda_physical_lsm.foedus-gen15.o': sums['arda_physical_lsm.foedus-gen15.o'],
@@ -34,6 +38,8 @@ gen15_artifacts = {
     f'{REL}/arda_os/backend/services/arda_bpf_authority.py': src('gen15/release-overlay/arda_os/backend/services/arda_bpf_authority.py'),
 }
 d = dict(req['deployment'])
+assert d['r13_policy_sha256'] == R13_POLICY_SHA256_PREVIOUS, 'gen14 request r13 policy changed; re-plan'
+d['r13_policy_sha256'] = R13_POLICY_SHA256     # D1(a) PCR 11 re-baseline: must equal the signed boot deployment's
 d['artifacts'] = dict(d['artifacts'], **gen15_artifacts)
 d.update(generation=15, bpf_object_path=f'{REL}/arda_os/backend/services/bpf/arda_physical_lsm.foedus-gen15.o',
          loader_path=f'{REL}/arda_os/backend/services/bpf/foedus_gen15_loader',

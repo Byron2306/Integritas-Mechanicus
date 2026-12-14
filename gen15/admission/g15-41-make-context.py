@@ -4,7 +4,7 @@ with the gen15 production_admission.admission_context(). (g14-41 equivalent.)
 
   python3 g15-41-make-context.py --request OUT/g15-request.json --permit-public-key OUT/gen15-permit-public.pem \
       --enrollment-sha256 <sha256 of the RENEWED enrollment.json>   (required: the epoch-1 policy expires 16 Dec 14:52 SAST)
-      [--deployment-sha256 8af1964a…]   (signed gen12 boot deployment; unchanged)
+      [--deployment-sha256 0bd6731a…]   (signed gen12 boot deployment re-signed for R13 policy a032e84c; default = gen15_common.G12_DEPLOYMENT_SHA256)
 Writes OUT/g15-approved-context(.REHEARSAL).json and .sha256."""
 import argparse, json, sys
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))

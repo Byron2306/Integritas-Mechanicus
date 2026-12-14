@@ -41,6 +41,54 @@ Cutover now comes **before** admission: the gen15 preflight requires the cutover
 >   `gh variable set ARDA_RELEASE_APPROVED_COMMIT --body <merge commit sha of PR #37> --repo Byron2306/arda-pq-witnesses --env arda-release-authority`;
 >   `gh variable set ARDA_RELEASE_ENABLED --body true --repo Byron2306/arda-pq-witnesses --env arda-release-authority`.
 >   Then S1 (workflow run + environment approval), then ARDA_RELEASE_ENABLED=false again.
+
+### D1(a) B3 done, R1/R2/R3/B4 prepared (14 Dec 2026 ~20:45 SAST) — NOTHING BELOW IS RUN YET
+
+**B3 (done, offline).** Run 49358518505 (head 67eb38f9 = PR #37 merge) artifact arda-gen12-boot-continuity-signature downloaded and assembled with
+tools/gen12_release_authority.py assemble on a detached worktree of 67eb38f9 (the 6 Dec method). Output ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/b3/r12b-deployment.signed.json
+(envelope file sha 61951eca…, 101007 bytes). Independent checks all PASS: Ed25519 signature valid under the gen12 release key (pem sha 49a41a66…) with openssl, tampered payload rejected,
+template sha 1b21d24b…, r13_policy a032e84c…, manifest measured-67a5074e…, 569 artifacts identical, window 720 h (issued 14 Dec 20:19:04, expires 13 Jan 2027 20:19:04 SAST), generation 12,
+production_admission_authorized false; only r13_policy_sha256, deployment_id (b0d4ba5c2aa97979411fb920b124a585), issued_at and expires_at differ from 8af1964a.
+**NEW deployment sha256 (canonical payload, what the host and g15-41 use): 0bd6731aff002d490a800099d713f895026dcd8fdb654c6a0e43b5b7cbd13456** (old 8af1964a2c86…).
+
+**Order matters: R2 → R1 → R3 → B4.** The observer pins approved-pcrs policy == the profile deployment's r13_policy, so the approved-pcrs file must change before (or together with) the profile repoint, and both before the reboot.
+Scripts (reviewed, committed, bash -n / py_compile / offline tests OK, not run as root): gen15/admission/g15-03-r2-install-pcr-baselines.py and g15-01-install-gen12-envelope.sh.
+The older ~/arda-gen13-prep/40-verify-and-install-envelope.sh must NOT be used as is: it exits after installing the envelope because /etc/arda/production-profile.json.bak-20261206 already exists, it sources byron-owned common.sh as root,
+and it does not check the payload sha or r13 policy.
+
+```
+cd ~/arda-foedus-gen14-work/gen15/admission
+# R2 dry run (root read only). Expect: R2a profile r13.approved_pcrs -> <path> | current sha 56ce399a…; diff vs current: PCRs ['11'];
+#   R2b baseline … PCR11 now b51e5ade | approved_boot 11/12 …; new baseline: PCR11 bc686839 | approved_boot 14 measured-0d7eb35c…; DRY RUN: nothing written.
+sudo python3 g15-03-r2-install-pcr-baselines.py
+# R2 apply. Writes: the file named by r13.approved_pcrs (backup <file>.bak-pcr11-<stamp>), history/approved-pcr-baseline-pre-pcr11-rebaseline-<stamp>.json, the baseline (backup .bak-pcr11-<stamp>). Prints R2_DONE.
+sudo python3 g15-03-r2-install-pcr-baselines.py --apply
+# R1 verify-only (new staging dir only; no existing file touched). Expect: current profile envelope path, then
+#   OK candidate deployment b0d4ba5c2aa97979411fb920b124a585 gen 12 staging-row-state <state> expires 2027-01-13 20:19 SAST sha 0bd6731a…  and  VERIFY-ONLY …
+# If it fails on the staging-row assertion, stop and tell me the state shown; nothing was changed.
+sudo bash g15-01-install-gen12-envelope.sh ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/b3/r12b-deployment.signed.json 0bd6731aff002d490a800099d713f895026dcd8fdb654c6a0e43b5b7cbd13456 --verify-only
+sudo rm -rf /var/lib/arda/deployment-staging/gen12-r13-a032e84c-b0d4ba5c2aa97979   # the verify-only dir, so the install below can recreate it
+# R1 install. Expect: OK candidate …; "deployment_envelope: <old path> -> /var/lib/arda/deployment-staging/gen12-r13-a032e84c-b0d4ba5c2aa97979/deployment.signed.json"; OK /etc/arda/production-profile.json … sha 0bd6731a…; "installed. rollback: …"
+sudo bash g15-01-install-gen12-envelope.sh ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/b3/r12b-deployment.signed.json 0bd6731aff002d490a800099d713f895026dcd8fdb654c6a0e43b5b7cbd13456
+```
+Rollback: R1 — cp -a /etc/arda/production-profile.json.bak-pcr11-<stamp> /etc/arda/production-profile.json (the script does this itself if load_profile fails; the old envelope file is never touched).
+R2 — cp -a each printed *.bak-pcr11-<stamp> back over its file. Restore both before any reboot, or the old deployment and the old policy file disagree. No CF leaf, HSS signature or Rekor entry is spent by any of these.
+
+**R3 (Byron):** sudo systemctl reboot, choose GRUB "Valinor TPM log-budget test" (the 20:06 boot already shows PCR 8/9 matching, so that entry should be the default; the PCR gate below confirms).
+**B4 after the reboot (no root unless noted), allow ~150 s for postboot to extend PCR 11:**
+```
+python3 ~/arda-foedus-gen14-work/gen15/admission/g15-00-pcr-gate.py --approved ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/approved-pcrs.json --wait 150     # PCR_GATE_PASS, 7/7, PCR11 bc686839
+python3 -c "import json;d=json.load(open('/run/arda/ring0-restore.json'));print(d['ok'],d['deployment_sha256'],d['manifest_id'],d['boot_id'])"   # True 0bd6731a… measured-67a5074e… <new boot id>
+systemctl is-active arda-ring0.service                                                                                                          # active
+python3 -c "import json;d=json.load(open('/var/lib/arda/verifier/latest-verdict.json'));print(d['gate']['ok'],d['gate'].get('failures'))"           # after the next postboot run (<=5 min): True, no local_evidence_pcr_mismatch
+```
+If the verdict still shows local_evidence_pcr_mismatch after R2b, the remote verifier (ARDA_VERIFIER_URL in attested-host.env, tailnet 100.100.171.61:8766) reads its own baseline: that is outside this box and not an X blocker (X uses the R13 worker).
+Then continue the REDO from step 0; the draft generator now refuses unless ring0 restored 0bd6731a… (gen15/admission/make_gen15_request_draft.py).
+
+**REDO inputs updated (local):** gen15_common.G12_DEPLOYMENT_SHA256 = 0bd6731a… (previous kept as G12_DEPLOYMENT_SHA256_PREVIOUS, plus R13_POLICY_SHA256 a032e84c… / _PREVIOUS b3e9b811…) — used by g15-41 as its default --deployment-sha256 and by build_context;
+make_gen15_request_draft.py re-pins deployment.r13_policy_sha256 to a032e84c… (asserting the gen14 request carried b3e9b811…) and asserts live_prior.deployment_sha256 == 0bd6731a…;
+g15-50 installs approved-pcrs.json from out/pcr11-rebaseline-20261214-v3/ with the expected sha 143d8818… (no longer copied from the gen14 dir). gen15-request.DRAFT.json is regenerated after R3 (not before; it derives from the live restore receipt).
+Still open for Q1: g15-60 must copy the new approved-pcrs.json into providers/public-r13 of the rebind tree before SHA256SUMS / REVIEWED_SOURCE_FILES are regenerated (design §4.3).
 **Why:** X on boot 09a9bf12 aborted at capture (HTTP_400_PCR_POLICY_MISMATCH; no vote, no leaf, no Rekor). Byron rebooted into "Valinor TPM log-budget test"
 (rule: **every gen15 boot uses that entry** — PCR 8/9 depend on it). PCR 8/9 now match; **PCR 11 does not and a reboot cannot fix it** (see FINDINGS
 "PCR gate failure and PCR 11"): it is the chain of the single row of arda_measured_generation (now gen14 measured-0d7eb35c, digest 3ba2eecd…) + policy digest,

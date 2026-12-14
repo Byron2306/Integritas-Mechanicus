@@ -21,7 +21,9 @@ inst "$OUT/g15-request.json"           reviewed-request.json  "$2" 644
 inst "$OUT/g15-approved-context.json"  approved-context.json  "$3" 644
 printf '%s\n' "$3" > "$D/approved-context.sha256.new"; chmod 644 "$D/approved-context.sha256.new"; mv -f "$D/approved-context.sha256.new" "$D/approved-context.sha256"
 inst "$OUT/enrollment.json"            enrollment.json        "$4" 600
-for f in approved-pcrs.json openssl.sha256 r13-ak-public.pem r13-verifier-public.pem rekor-policy.json sigstore-trust.json; do
+# D1(a): approved-pcrs.json is the PCR 11 re-baselined set (policy a032e84c), checked against the hash Byron reviewed; the gen14 file (b3e9b811) must NOT be copied.
+inst "$OUT/pcr11-rebaseline-20261214-v3/approved-pcrs.json" approved-pcrs.json 143d881812812b15c3ad39d0c067c2eeebcf6a7f65961cdf307407ca96b040b8 644
+for f in openssl.sha256 r13-ak-public.pem r13-verifier-public.pem rekor-policy.json sigstore-trust.json; do
   install -m 644 -o root -g root "$S/$f" "$D/$f"; echo "copied $f  $(sha256sum "$D/$f" | cut -d' ' -f1)"
 done
 install -d -m 700 -o root -g root "$D/evidence"
