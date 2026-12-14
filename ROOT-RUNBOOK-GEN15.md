@@ -110,6 +110,30 @@ review cf-gen15.patch first.** All three registrations and the finalize must fal
 8. B: unset the enables (CF ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL, GitHub ARDA_EXISTING_KEY_RENEWAL_ENABLED=false, HF
    ARDA_ALLOW_EXISTING_KEY_RENEWAL) and restore the HF Space's review image.
 
+**W run log — 14 Dec 2026 (pre-flight only; STOPPED before any provider change, nothing spent).** Byron's go (17:16 SAST) covered W.
+Read-only discovery, all as byron on the Lenovo:
+* Epoch-1 artifacts: ~/arda-pq-enrollment-review.boSQi3bV/ — ceremony.json ed506e9d31ce6eff9cbfb3c8ecc1d89308d3d61a7845111d0631a37f71759ec9
+  (made by tools/cf_operator.py prepare in ~/arda-cf-enrollment.WRmoy3G0/cf-fresh-ceremony.a9hhg7az, 16 Nov), enrollment-candidate.json
+  30f2dd83… (= installed epoch-1 policy, expires 1797425525 = 16 Dec 14:52 SAST), cloudflare-registration.json (canonical) sha
+  **f497b76d2806bec9557bdc5af7605ad318fb560ca70278b583fded710662beae** = old_registration_sha256 for W6; keys GitHub d6aaed60…,
+  HF 41750e29…, CF 0718f17f402d9f4454eafd163fcecf79f984e5bbff4746e90b46c0fd21ce2df5.
+* CF: GET /v1/enrollment-status (cf_operator.py status, setup token by --token-file ~/arda-cf-enrollment.WRmoy3G0/setup-client.token)
+  → key ACTIVE 0718f17f…, **next_leaf 7**, ceremony ed506e9d…, deployed config 784b00c8… (cf-fresh-ceremony.a9hhg7az/cf-config.json),
+  anchor read check valid. /healthz → CF_RELEASE_NOT_CONFIGURED (release path; expected after the patch too until a gen15 release
+  config exists). wrangler: logged in (OAuth, workers_scripts write). Response kept in ~/arda-gen15-prep/out/w-renewal/cf-status.f1t5dh58.
+* GitHub: gh logged in as Byron2306 (repo, workflow). Candidate head a22b2e6492574ac39ff42960a947b90d4716569b; its
+  arda-pq-enroll.yml is the renewal workflow and pins renew_existing.py e4710eaa… (matches). ARDA_APPROVED_RENEWAL_COMMIT is still the
+  16 Nov value 1f76aac…; W4 must set it to a22b2e6… (GITHUB_SHA must equal it). Environment arda-pq-enrollment: no protection rules,
+  no branch policy. ARDA_EXISTING_KEY_RENEWAL_ENABLED=false, ARDA_ENROLLMENT_ENABLED=false.
+* **BLOCKER — HF: no Hugging Face token on the Lenovo.** ~/.cache/huggingface/ is an EMPTY root-owned directory (created 9 Dec);
+  HF_TOKEN unset; the Space is private (API 401, healthz 404 without auth). W5 (Space commit, variables, hf-client gateway) cannot run.
+  Fix (Byron): `hf auth login` as byron (or put the token in a byron-owned ~/.cache/huggingface/token, mode 600; the root-owned
+  directory may need `sudo chown byron: ~/.cache/huggingface` first — root, not run).
+* Also needed before W7: the pinned verifier image is not pulled locally (docker pull
+  ghcr.io/byron2306/arda-pq-witness@sha256:02dc4bac…; native HSS/ML-DSA/SLH-DSA checks run in it).
+* Not started on purpose: no ceremony created (its 24 h window would start), no CF deploy, no GitHub variable/dispatch, no HF change,
+  no leaf spent. Re-run W from step 2 once HF auth works.
+
 ## (I) Install the gen15 release files — R (no spend; not referenced by any running service)
 The request's artifact map = the 569 gen14 artifacts in their existing dirs (unchanged) + these 5 files.
 ```bash
