@@ -125,6 +125,17 @@ extended by the FIRST postboot run; approved b51e5ade… = the old gen12 row (me
   g15-55 stage out/arda-gen15-runtime-awgx9v49, runtime manifest 1279a9503904a8c4186675a8846d9b24279e29136562dc4e879c40d222dd026c,
   bootstrap 468a2220fb2e62b6e22c8925f46cec5063daabef28ce1cc5f648680b8aec639e (tests: 11 known, 0 unexpected); g15-66 collector repo for cd727e97.
 - NEXT: R step 12 (install runtime + g15-50 + pins + checkpoint) - Byron. Then B 13 (probe 0c via collector, PCR gate), P 14 (permit variables).
+- 20:56 R (Byron) step 12: bootstrap 468a2220; g15-50 backup /etc/arda/gen15-admission.bak-20261214T205626; installed 3918ded7 / cd727e97 / c18b1bc3 / 607934f2 /
+  approved-pcrs 143d8818; pins written; GEN15_HOST_CHECKPOINT_PASS (runtime 1279a950, boot_deployment 0bd6731a, boot 56ce4a7c, scope 3260, live_selector 12).
+- 20:57 B step 13: PCR gate (default /etc file) PCR_GATE_PASS; collector capture-only probe OK_STOPPED_BEFORE_VOTES (capture 6ccec32b, run out/collect-live-20261214T205731;
+  no runs, no tokens, no leaf, no Rekor); runs queued/waiting/in_progress/requested = 0.
+- 20:58 P step 14: backup out/q-provider-backup/permit-env-before-20261214T205753.json. main moved dc91da4f -> 67eb38f9 (PR 37 merge; only tools/gen12_release_authority.py
+  +1/-1; permit authority byte-identical to the collector tree), so APPROVED_COMMIT dc91da4f -> 67eb38f9ef2af0fe726c832acbb8abba85255737;
+  PLAN e28f8fe4 -> d5faf037...; CONTEXT 9ccb3e92 -> c18b1bc3...; BOOT_ID 09a9bf12 -> 56ce4a7c-9a5d-45de-8968-eb59ef4375fd; PEM 3918ded7 unchanged; PERMIT_ENABLED false.
+- READY FOR X (needs Byron's go). Deadline: 21 Dec 2026 20:46:06 SAST (G4 manifest = CF stage window); request deployment 21 Dec 20:47:07 SAST; epoch-2 policy
+  13 Jan 2027 17:55:32 SAST; CF ceremony config 15 Dec 17:29:59 SAST does not bind the vote path (only cf_operator status / a CF redeploy via g15-62 need it).
+  X MUST run on boot 56ce4a7c (request, context, plan, permit BOOT_ID, G4 manifest and cutover are boot-bound). Values for section X: review ref
+  arda/gen15-quorum-rebind-20261214T204718, V=out/rebind-20261214T204718/cf-live/cf-review-config.dtop6df9.
 
 **Legend:** R = Byron, root; B = agent, no root, no provider; P = agent, provider change (needs Byron's go); G = needs the X go.
 **Stays valid:** epoch-2 enrollment 607934f2… (to 13 Jan 2027 17:55 SAST), permit key 3918ded7…, PR 36 (main dc91da4, permit authority gen15), CF HSS leaf 8
