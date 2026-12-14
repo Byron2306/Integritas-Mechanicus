@@ -176,6 +176,25 @@ If ring0 shows {"status":"REFUSE",…,"interlock":"KEEP_CLOSED"}: the box boots 
 reboot into the same entry. If you cannot log in at all, boot once with arda.recovery=1 added at the GRUB prompt (skips ring0; that
 boot's PCR 8 will differ and attestation will be red), run --rollback, reboot normally.
 
+### D10 Post-boot checks for arda-ring0-verify (added after the 14 Dec 2026 gen15 boot)
+On the first gen15 boot (23:36 SAST) arda-ring0-verify failed: its drop-in 99-gen12-coordinated.conf runs the verifier from
+gen12-link-r1, whose authority only accepts the 8-map gen12 program. arda-valinor-postboot requires arda-ring0-verify, so it did
+not run and PCR 11 stayed zero. Byron fixed it by hand at 23:42 SAST by writing
+/etc/systemd/system/arda-ring0-verify.service.d/99z-gen15-boot.conf with exactly:
+    [Service]
+    WorkingDirectory=/usr/lib/arda/releases/gen15-boot-r1/arda_os
+After that, verify was active, postboot exited 0, PCR 11 was DCE0368A… and os-grade was PASS. g15-71 now writes this drop-in
+itself (idempotently), snapshots the verify drop-in dir, and --rollback removes it.
+
+After the boot (~3 min after login), together with D9:
+    systemctl is-active arda-ring0-verify                     # active
+    sudo cat /sys/class/tpm/tpm0/pcr-sha256/11                # DCE0368A731A95B811BCA89DB48318A0557098CD756F31068DD77D54F908A7F3
+    sudo cat /var/lib/arda/os-grade/current.json | jq '{status, failures}'   # PASS, []
+If arda-ring0-verify failed after a gen15 install, check that the verify drop-in above exists
+(systemctl cat arda-ring0-verify). If it is missing, write the two lines above as root (g15-71 install refuses to re-run while
+the ring0 drop-in exists), then: sudo systemctl daemon-reload && sudo systemctl restart arda-ring0-verify &&
+sudo systemctl start arda-valinor-postboot.service. Never restart arda-ring0 itself.
+
 ## E. Renewal
 The envelope lives at most 30 days (720 h). Expired = ring0 refuses at boot (deployment_profile_expired_or_future), exactly like the gen12
 envelope (r12c expires 13 Jan 2027 22:44 SAST). Renew with D3 (approved commit + enable), D4, D5, D7 before expiry.

@@ -9,6 +9,11 @@
 # install: everything above, then (with backups, auto-restored on any failure):
 #   1. /usr/lib/arda/src/arda_os/backend/services/arda_bpf_authority.py -> gen15 overlay (c3bad77a; accepts gen15 AND gen12/14)
 #   2. /etc/systemd/system/arda-ring0.service.d/99z-gen15-boot.conf (WorkingDirectory -> gen15-boot-r1; NO daemon-reload)
+#   2b. /etc/systemd/system/arda-ring0-verify.service.d/99z-gen15-boot.conf (same WorkingDirectory for arda-ring0-verify, whose
+#       99-gen12-coordinated.conf runs the gen12-link-r1 verifier; that verifier only accepts the 8-map gen12 program, so it failed
+#       after the first gen15 boot and blocked arda-valinor-postboot). Written idempotently: an identical existing file is kept.
+#       The verify drop-in dir is snapshotted first. Post-boot only (ring0-restore.json generation 15): before writing, the
+#       verifier is run by hand from the gen15 tree and must pass.
 #   3. /etc/arda/production-profile.json deployment_envelope -> the gen15 envelope; full load_profile with the gen15 runtime.
 # Nothing is restarted or reloaded. It takes effect at the next boot (Valinor TPM log-budget test entry). Never restart
 # arda-ring0 by hand: pins exist and the loader refuses to re-initialise.
@@ -23,6 +28,9 @@ G15AUTH=/usr/lib/arda/releases/gen15-foedus-r1/arda_os/backend/services/arda_bpf
 G15AUTH_SHA=c3bad77aaac3ec3cef9279b82dea6c791d025c7a1e5e4b8c8cf9ce36794549d9
 G12AUTH_SHA=466c383526192856cf8d6abee33cde3d881b51c16213f787b22d821e89dcc6ab
 DROPIN=/etc/systemd/system/arda-ring0.service.d/99z-gen15-boot.conf
+VDD=/etc/systemd/system/arda-ring0-verify.service.d
+VDROPIN=$VDD/99z-gen15-boot.conf
+VDROPIN_CONTENT=$(printf '[Service]\nWorkingDirectory=%s/arda_os\n' "$REL15")
 MANIFEST_ID=measured-8cd67a5bd32a47cc9cfe98f2e705c399
 MANIFEST_DIGEST=sha256:9db1fea539da9c98ff9143bb7bcd1a974427000f8f5fea194aa0e9ee53efb8d1
 POLICY=${G15_R13_POLICY:-073b99a8c8752bafb09985303efa87c4142a4df3124b77525334ce5f3d19f390}
@@ -33,6 +41,8 @@ if [ "${1:-}" = --rollback ]; then
   if [ -e "$PROFILE.bak-g15deploy-$S" ]; then cp -a "$PROFILE.bak-g15deploy-$S" "$PROFILE"; echo "restored $PROFILE"; fi
   if [ -e "$SRCAUTH.bak-g15deploy-$S" ]; then cp -a "$SRCAUTH.bak-g15deploy-$S" "$SRCAUTH"; echo "restored $SRCAUTH"; fi
   if [ -e "$DROPIN" ]; then mv "$DROPIN" "/root/99z-gen15-boot.conf.removed-$S"; echo "removed $DROPIN (moved to /root)"; fi
+  if [ -e "$VDROPIN" ]; then mv "$VDROPIN" "/root/arda-ring0-verify-99z-gen15-boot.conf.removed-$S"; echo "removed $VDROPIN (moved to /root)"; fi
+  if [ -d "$VDD.g15deploy-snap-$S" ]; then echo "snapshot of $VDD before the verify drop-in: $VDD.g15deploy-snap-$S (left in place)"; fi
   echo "ROLLBACK_DONE (tree $REL15 and the staged envelope are left in place; they are inert). Reboot only on Byron's call."
   exit 0
 fi
@@ -122,12 +132,19 @@ fi
 BP=$PROFILE.bak-g15deploy-$STAMP; BA=$SRCAUTH.bak-g15deploy-$STAMP
 if [ -e "$BP" ] || [ -e "$BA" ]; then echo "backup exists; refusing"; exit 1; fi
 [ ! -e "$DROPIN" ] || { echo "REFUSED: $DROPIN already exists"; exit 1; }
+if [ -e "$VDROPIN" ] && ! printf '%s\n' "$VDROPIN_CONTENT" | cmp -s - "$VDROPIN"; then
+  echo "REFUSED: $VDROPIN already exists with different content"; exit 1
+fi
+[ ! -e "$VDD.g15deploy-snap-$STAMP" ] || { echo "backup exists; refusing"; exit 1; }
 cur=$(sha256sum "$SRCAUTH" | cut -d' ' -f1)
 [ "$cur" = "$G12AUTH_SHA" ] || [ "$cur" = "$G15AUTH_SHA" ] || { echo "REFUSED: unexpected $SRCAUTH sha $cur"; exit 1; }
 cp -a "$PROFILE" "$BP"; cp -a "$SRCAUTH" "$BA"
+if [ -d "$VDD" ]; then cp -a "$VDD" "$VDD.g15deploy-snap-$STAMP"; echo "snapshot $VDD -> $VDD.g15deploy-snap-$STAMP"; fi
+VD_PREEXISTED=0; [ ! -e "$VDROPIN" ] || VD_PREEXISTED=1
 restore() {
   echo "FAILED; restoring backups"; cp -a "$BP" "$PROFILE"; cp -a "$BA" "$SRCAUTH"; rm -f "$DROPIN" "$DROPIN.g15-tmp"
-  echo "restored profile and src authority; removed drop-in"; exit 1
+  if [ "$VD_PREEXISTED" = 0 ]; then rm -f "$VDROPIN" "$VDROPIN.g15-tmp"; fi
+  echo "restored profile and src authority; removed drop-in(s) written by this run"; exit 1
 }
 trap restore ERR
 install -m 644 -o root -g root "$G15AUTH" "$SRCAUTH.g15-tmp"
@@ -137,6 +154,24 @@ mv -f "$SRCAUTH.g15-tmp" "$SRCAUTH"
 umask 022
 printf '# GEN15 boot deployment (g15-71, %s). Overrides 99-gen12-coordinated.conf WorkingDirectory only.\n[Service]\nWorkingDirectory=%s/arda_os\n' "$STAMP" "$REL15" > "$DROPIN.g15-tmp"
 chmod 644 "$DROPIN.g15-tmp"; mv "$DROPIN.g15-tmp" "$DROPIN"
+# 2b. verify drop-in
+live_gen=$(/usr/bin/python3 -c 'import json;print(json.load(open("/run/arda/ring0-restore.json")).get("generation",""))' 2>/dev/null || true)
+if [ "$live_gen" = 15 ]; then
+  echo "post-boot (ring0-restore.json generation 15): precheck with the gen15 tree's verifier"
+  bash -c "cd $REL15/arda_os && /usr/bin/python3 -E -s -B -m kernel.valinor.scripts.verify_ring0_attachment --require-restored-state" \
+    || { echo "REFUSED: gen15 tree verifier failed post-boot; verify drop-in not written"; false; }
+  echo "OK gen15 tree verifier passed"
+else
+  echo "not a gen15 boot (ring0-restore.json generation '$live_gen'): verifier precheck skipped, verify drop-in is written for the next boot"
+fi
+if [ "$VD_PREEXISTED" = 1 ]; then
+  echo "verify drop-in already identical: $VDROPIN (no-op)"
+else
+  [ -d "$VDD" ] || install -d -m 755 -o root -g root "$VDD"
+  printf '%s\n' "$VDROPIN_CONTENT" > "$VDROPIN.g15-tmp"
+  chmod 644 "$VDROPIN.g15-tmp"; chown root:root "$VDROPIN.g15-tmp"; mv "$VDROPIN.g15-tmp" "$VDROPIN"
+  echo "wrote $VDROPIN"
+fi
 /usr/bin/python3 - "$PROFILE" "$ENV_DST" <<'PY'
 import json,os,sys
 path, env = sys.argv[1], sys.argv[2]
@@ -151,4 +186,4 @@ verify "$PROFILE"
 trap - ERR
 echo "installed (effective at next boot; nothing reloaded or restarted)."
 echo "rollback: sudo bash $0 --rollback $STAMP"
-echo "  (= cp -a $BP $PROFILE; cp -a $BA $SRCAUTH; remove $DROPIN)"
+echo "  (= cp -a $BP $PROFILE; cp -a $BA $SRCAUTH; remove $DROPIN and $VDROPIN)"
