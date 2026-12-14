@@ -45,6 +45,15 @@ struct arda_verity_identity_key {
     uint8_t digest[64];
 };
 
+struct arda_last_deny_event {
+    uint64_t cgroup_id;
+    uint64_t active_generation;
+    unsigned long inode;
+    unsigned int dev;
+    uint32_t enforcement_mode;
+    uint32_t deny_reason;
+};
+
 struct foedus_projection_key_v1 {
     uint64_t cgroup_id;
     uint64_t generation;
@@ -88,6 +97,20 @@ static uint64_t now_boottime_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_BOOTTIME, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static int g_cnt_fd = -1, g_evt_fd = -1;
+static uint64_t g_last_cnt;
+/* After each control: did the ARDA (CONCORDIA) part veto it, and why? No count change means the FOEDUS check decided. */
+static void diag(const char *tag) {
+    uint32_t z = 0; uint64_t cnt = 0; struct arda_last_deny_event ev;
+    memset(&ev, 0, sizeof(ev));
+    if (g_cnt_fd >= 0) bpf_map_lookup_elem(g_cnt_fd, &z, &cnt);
+    if (g_evt_fd >= 0) bpf_map_lookup_elem(g_evt_fd, &z, &ev);
+    printf("DIAG %s arda_veto=%s deny_count=%llu last_reason=%u ino=%lu dev=0x%x gen=%llu\n", tag,
+           cnt != g_last_cnt ? "YES" : "no", (unsigned long long)cnt, ev.deny_reason, ev.inode, ev.dev,
+           (unsigned long long)ev.active_generation);
+    g_last_cnt = cnt;
 }
 
 static int run_exec(const char *path, const char *arg, const char *cgroup_path, int selected) {
@@ -177,9 +200,18 @@ int main(int argc, char **argv) {
     int proj_fd = bpf_object__find_map_fd_by_name(obj, "foedus_projection_map");
     if (gate_fd < 0 || state_fd < 0 || gen_fd < 0 || meas_fd < 0 || ver_fd < 0 || proj_fd < 0) goto out;
 
+    g_cnt_fd = bpf_object__find_map_fd_by_name(obj, "arda_deny_count");
+    g_evt_fd = bpf_object__find_map_fd_by_name(obj, "arda_last_deny_event_map");
     if (upd(state_fd, &zero, &mode, "state") || upd(gen_fd, &cgroup_id, &generation, "generation")) goto out;
 
-    struct arda_measured_exec_key mkey = { .cgroup_id = cgroup_id, .generation = generation, .inode = st.st_ino, .dev = ((major(st.st_dev) << 20) | minor(st.st_dev)) };
+    /* Zero the whole key: the struct has 4 bytes of tail padding that the BPF side hashes as zero. */
+    struct arda_measured_exec_key mkey;
+    memset(&mkey, 0, sizeof(mkey));
+    mkey.cgroup_id = cgroup_id;
+    mkey.generation = generation;
+    mkey.inode = st.st_ino;
+    mkey.dev = (unsigned int)((major(st.st_dev) << 20) | minor(st.st_dev));
+    printf("MEASURED_KEY ino=%lu dev=0x%x\n", mkey.inode, mkey.dev);
     if (upd(meas_fd, &mkey, &one, "measured_exec")) goto out;
 
     struct arda_verity_identity_key vkey;
@@ -205,11 +237,13 @@ int main(int argc, char **argv) {
 
     int c1 = run_exec(bin_path, "--version", cg_path, 0);
     printf("CONTROL1_NON_TARGET_RC=%d\n", c1);
+    diag("c1");
     if (c1 != 0) goto out;
     printf("NON_TARGET_EXEC=PASS\n");
 
     int c2 = run_exec(bin_path, "--version", cg_path, 1);
     printf("CONTROL2_NO_PROJECTION_RC=%d\n", c2);
+    diag("c2");
     if (c2 != 101) goto out;
     printf("KERNEL_SAYS_NO_UNPROJECTED_EPERM=PASS\n");
 
@@ -225,6 +259,7 @@ int main(int argc, char **argv) {
 
     int c3 = run_exec(bin_path, "--version", cg_path, 1);
     printf("CONTROL3_NO_EXEC_TOOL_RC=%d\n", c3);
+    diag("c3");
     if (c3 != 101) goto out;
     printf("KERNEL_SAYS_NO_MISSING_EXEC_TOOL_EPERM=PASS\n");
 
@@ -233,6 +268,7 @@ int main(int argc, char **argv) {
 
     int c4 = run_exec(bin_path, "--version", cg_path, 1);
     printf("CONTROL4_WITH_EXEC_TOOL_RC=%d\n", c4);
+    diag("c4");
     if (c4 != 0) goto out;
     printf("KERNEL_SAYS_YES_LAWFUL_PROJECTION_ADMITTED=PASS\n");
     rc = 0;

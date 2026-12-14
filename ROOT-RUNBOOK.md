@@ -5,7 +5,7 @@ All commands below are for Byron to run by hand. Run them in order; stop at the 
 
 Pinned hashes (sha256), from `build-art/SHA256SUMS` (reproducible: `make clean all` gives identical bytes):
 - object  `build-art/arda_physical_lsm.foedus-exec-enforce.o` c7e527e7d730d55781dc5689a89cf2d9e1c74a1cc4b0e46c6dac0503e77925e0
-- loader  `build-art/e3b_exec_enforce_loader_gen14`          510b133c95890521b57bb98902a459178cef6e6455e43200fe357bc672a163cc
+- loader  `build-art/e3b_exec_enforce_loader_gen14`          6106675f6ba0234dc92a878e4b0007ff28ab73869ec4e047c3fb935806f7b192
 - source  `bpf/arda_physical_lsm.foedus-exec-enforce.c`       5daf5ee156c0b8d330b24ec3cf041dfab84d5c3cdf9b48891a60178148254ce4 (unchanged from GEN14-CONCORDIA staging)
 - vmlinux.h from running BTF                                bc9614644e8c6246… (== P3.1 artifacts)
 - test binary `qual/true` fsverity sha256:1131a32188c13f85a1bc1acca20611443ab4ed95fbf257bf556ac1f2ee8beee8
