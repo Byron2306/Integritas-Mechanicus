@@ -247,6 +247,27 @@ sudo python3 ~byron/arda-foedus-gen14-work/gen15/admission/g15-10-clean-stale-ge
 ```
 Rollback: `sudo install -m 644 -o root -g root $G.pre-gen15-fix-<stamp> $G`.
 
+**F2 — reinstall fix v2 (14 Dec, after the 16:57 SAST run).** v1 (c320b2c6…) removed the active_generation row, but its
+cleanup deleted measured rows by path. measured_exec is keyed by (cgroup, generation, inode, dev) and os.stat follows
+symlinks, so the 12 tpm2 names (symlinks to /usr/bin/tpm2) are one row: the first delete succeeded, the other 11 got ENOENT
+and ok=false. v2 (a19a7090…) records the inode/dev the service returned for each staged path, deletes once per distinct row,
+uses a path only while it still resolves to that row, and treats ENOENT as "row absent" (not an error), so ok is true when
+the cgroup is left with no rows. NOTE: in the offline inode-keyed model v1 also leaves no measured row, so the 4 stale
+measured rows seen after the 16:57 run are NOT explained by the alias ENOENTs. Check the count below.
+```bash
+G=/usr/lib/arda/src/arda_os/kernel/valinor/scripts/post_boot_valinor_gate.py; F=~byron/arda-foedus-gen14-work/gen15/gate-fix
+sha256sum $G $F/post_boot_valinor_gate.py          # c320b2c6… (installed v1) / a19a7090… (v2); stop if the first differs
+sudo cp -a $G $G.pre-gen15-fix-v2-$(date +%Y%m%dT%H%M%S)
+sudo install -m 644 -o root -g root $F/post_boot_valinor_gate.py $G
+sha256sum $G                                       # a19a7090…
+sudo python3 ~byron/arda-foedus-gen14-work/gen15/admission/g15-10-clean-stale-generation-rows.py --apply --include-measured   # clear the 4 stale measured rows first
+sudo python3 ~byron/arda-foedus-gen14-work/gen15/admission/g15-10-clean-stale-generation-rows.py --count        # before: stale 0 in all maps
+sudo systemctl start arda-valinor-postboot.service  # one run (or wait for the timer)
+sudo python3 -c "import json;print(json.load(open('/var/lib/arda/postboot/latest.json'))['current_cgroup_cleanup'])"   # ok: true, errors: [], 4 measured_exec_deleted
+sudo python3 ~byron/arda-foedus-gen14-work/gen15/admission/g15-10-clean-stale-generation-rows.py --count        # after: stale 0 in all maps (measured_exec 133 rows)
+```
+Rollback: `sudo install -m 644 -o root -g root $G.pre-gen15-fix-v2-<stamp> $G` (back to v1), or the pre-gen15-fix backup (the original gate).
+
 ## (S) Sophia — later, separate decision (gen15/SOPHIA-CGROUP-PLAN.md, gen15/foedus/README.md)
 Tool: gen15/foedus/sophia_foedus.py (offline-tested, 24 OK incl. the host decision model). Prerequisites: (C) cutover live,
 (M) done, (F) installed, Byron's decisions (unit/slice, exec set with fs-verity enabled, Sophia's manifest generation, the

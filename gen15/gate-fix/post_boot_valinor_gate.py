@@ -368,6 +368,7 @@ def _mirror_active_generation_for_current_cgroup(
             source_cgroup_kernel_id=payload.get("cgroup_kernel_id"),
             cgroup_path=_read_cgroup_path(),
             staged_paths=[],
+            staged_rows=[],
             active_generation_written=False,
         )
     projected_exec_entries = []
@@ -376,15 +377,20 @@ def _mirror_active_generation_for_current_cgroup(
         normalized = os.path.abspath(path)
         if normalized in seen or not os.path.exists(normalized) or not os.access(normalized, os.X_OK):
             continue
-        projected_exec_entries.append(
-            service._stage_pinned_measured_exec(  # noqa: SLF001
-                cgroup_kernel_id=int(current_cgroup_kernel_id),
-                generation=int(generation),
-                path=normalized,
-            )
+        staged_entry = service._stage_pinned_measured_exec(  # noqa: SLF001
+            cgroup_kernel_id=int(current_cgroup_kernel_id),
+            generation=int(generation),
+            path=normalized,
         )
+        projected_exec_entries.append(staged_entry)
         if ledger is not None:
             ledger["staged_paths"].append(normalized)
+            # GEN15 fix v2: remember the map key identity the service used (os.stat follows symlinks)
+            ledger.setdefault("staged_rows", []).append({
+                "path": normalized,
+                "inode": staged_entry.get("inode") if isinstance(staged_entry, dict) else None,
+                "dev": staged_entry.get("dev") if isinstance(staged_entry, dict) else None,
+            })
         seen.add(normalized)
     active_pointer = service._project_active_generation(  # noqa: SLF001
         cgroup_kernel_id=int(current_cgroup_kernel_id),
@@ -448,16 +454,64 @@ def _cleanup_current_cgroup_projection(service: OsEnforcementService, ledger: di
             result["measured_exec_kept"] = "selector_delete_failed"
             result["ok"] = False
             return result
-    for path in reversed(list(ledger.get("staged_paths") or [])):
-        try:
-            service._delete_pinned_measured_exec(  # noqa: SLF001
-                cgroup_kernel_id=cgroup_kernel_id,
-                generation=generation,
-                path=path,
+    # GEN15 fix v2: measured_exec rows are keyed by (cgroup, generation, inode, dev) of the file os.stat()
+    # resolves, so the 12 tpm2 names (symlinks to /usr/bin/tpm2) are ONE row. Delete once per distinct row,
+    # using the identity recorded at staging time; a path is used only while it still resolves to that row.
+    result["measured_exec_absent"] = []
+    result["measured_exec_aliases_skipped"] = []
+    groups: dict = {}
+    order: list = []
+    staged_rows = ledger.get("staged_rows")
+    if staged_rows is None:  # ledger written by fix v1: fall back to paths, identity unknown
+        staged_rows = [{"path": p} for p in ledger.get("staged_paths") or []]
+    for row in staged_rows:
+        path = row.get("path")
+        if row.get("inode") is not None and row.get("dev") is not None:
+            ident = (int(row["inode"]), int(row["dev"]))
+        else:
+            ident = ("path", path)
+        if ident not in groups:
+            groups[ident] = []
+            order.append(ident)
+        groups[ident].append(path)
+    for ident in reversed(order):
+        paths = list(reversed(groups[ident]))
+        outcome = None
+        last_error = None
+        for path in paths:
+            if ident[0] != "path":
+                try:
+                    now = os.stat(path)
+                    now_dev = ((os.major(now.st_dev) & 0xFFF) << 20) | (os.minor(now.st_dev) & 0xFFFFF)
+                except OSError as error:
+                    last_error = error
+                    continue
+                if (int(now.st_ino), int(now_dev)) != ident:
+                    last_error = f"{path} no longer resolves to inode {ident[0]}"
+                    continue
+            try:
+                service._delete_pinned_measured_exec(  # noqa: SLF001
+                    cgroup_kernel_id=cgroup_kernel_id,
+                    generation=generation,
+                    path=path,
+                )
+                outcome = "deleted"
+                result["measured_exec_deleted"].append(path)
+                break
+            except OSError as error:
+                if error.errno == 2:  # ENOENT: the row is not there (never written, or already gone)
+                    outcome = "absent"
+                    result["measured_exec_absent"].append(path)
+                    break
+                last_error = error
+            except Exception as error:
+                last_error = error
+        if outcome is None:
+            result["errors"].append(
+                f"measured_exec:{paths[-1] if paths else ident}:{last_error}"
             )
-            result["measured_exec_deleted"].append(path)
-        except Exception as error:
-            result["errors"].append(f"measured_exec:{path}:{error}")
+        elif len(paths) > 1:
+            result["measured_exec_aliases_skipped"].extend(p for p in paths if p != path)
     result["ok"] = not result["errors"]
     return result
 

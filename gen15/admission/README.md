@@ -37,7 +37,7 @@ Tests (all offline):
 * python3 tests/gen15-admission/test_gen15_rebind_scripts.py → g15-60 --dry-run on a throwaway clone, g15-61, g15-62 --no-docker,
   g15-64 --check, g15-65 --plan; asserts every provider command is printed with [PROVIDER] (needs the public epoch-1 policy until
   16 Dec 14:52 SAST, then G15_TEST_POLICY=<epoch-2 policy>).
-* python3 gen15/foedus/test_sophia_foedus.py (24) and python3 gen15/gate-fix/test_gate_fix.py (10).
+* python3 gen15/foedus/test_sophia_foedus.py (24) and python3 gen15/gate-fix/test_gate_fix.py (16, incl. the tpm2 symlink-alias regression).
 
 Known limits: the provider steps of g15-60..65 have never run (offline only); the docker build of the HF Space and g15-62's
 docker mode are NOT RUN (no image pull); the R13 test fixture is bound to its recorded boot; the rebind's full witness suite
