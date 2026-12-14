@@ -31,9 +31,14 @@ PY
 echo "current profile envelope (for rollback notes):"
 /usr/bin/python3 -c 'import json,sys;print("  ",json.load(open(sys.argv[1]))["deployment_envelope"])' "$PROFILE"
 D=/var/lib/arda/deployment-staging/gen12-r13-${NEW_POLICY:0:8}-${DID:0:16}; ENV_DST=$D/deployment.signed.json
-[ ! -e "$D" ] || { echo "REFUSED: $D already exists"; exit 1; }
-install -d -m 700 -o root -g root "$D"
-install -m 600 -o root -g root "$SRC" "$ENV_DST"
+if [ -e "$D" ]; then
+  # a previous --verify-only run leaves its staged copy; reuse it only if it is exactly this envelope and nothing else
+  if [ "$(ls -A "$D")" = deployment.signed.json ] && cmp -s "$SRC" "$ENV_DST"; then echo "reusing identical staged envelope $ENV_DST"
+  else echo "REFUSED: $D already exists and differs from $SRC"; exit 1; fi
+else
+  install -d -m 700 -o root -g root "$D"
+  install -m 600 -o root -g root "$SRC" "$ENV_DST"
+fi
 verify() {  # $1 = candidate | profile path (full load_profile)
 (cd "$REL/arda_os" && /usr/bin/python3 -E -s -B - "$ENV_DST" "$STAGED" "$1" "$WANT" "$NEW_POLICY" <<'PY'
 import hashlib,json,sqlite3,sys,time
@@ -64,7 +69,7 @@ PY
 )
 }
 verify candidate
-if [ "$MODE" = --verify-only ]; then echo "VERIFY-ONLY: envelope staged at $ENV_DST, profile NOT touched. Remove with: rm -rf $D"; exit 0; fi
+if [ "$MODE" = --verify-only ]; then echo "VERIFY-ONLY: envelope staged at $ENV_DST, profile NOT touched (a later install reuses it). Remove with: rm -rf $D"; exit 0; fi
 B=$PROFILE.bak-pcr11-$STAMP
 [ ! -e "$B" ] || { echo "$B exists; refusing"; exit 1; }
 cp -a "$PROFILE" "$B"
