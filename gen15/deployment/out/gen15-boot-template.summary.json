@@ -1,0 +1,14 @@
+{
+ "artifacts": 573,
+ "bpf_object_path": "/usr/lib/arda/releases/gen15-foedus-r1/arda_os/backend/services/bpf/arda_physical_lsm.foedus-gen15.o",
+ "generation": 15,
+ "ledger_row_state": "active",
+ "loader_path": "/usr/lib/arda/releases/gen15-foedus-r1/arda_os/backend/services/bpf/foedus_gen15_loader",
+ "manifest_digest": "sha256:9db1fea539da9c98ff9143bb7bcd1a974427000f8f5fea194aa0e9ee53efb8d1",
+ "manifest_id": "measured-8cd67a5bd32a47cc9cfe98f2e705c399",
+ "r12c_template_sha256": "a7f2b415a4a23e94ab05e82820548d29e25704ce0a2a417d11898b41d2c2cf93",
+ "r13_policy_sha256": "073b99a8c8752bafb09985303efa87c4142a4df3124b77525334ce5f3d19f390",
+ "raw_bytes": 85665,
+ "template_sha256": "53bf17d5ae5029c4f28396065cee2195c3ad5265bb6ace1cb0532f9dd3bc5950",
+ "zlib_b64_bytes": 33612
+}
