@@ -25,7 +25,7 @@ R = root (Byron), B = byron. Order and exact commands: ../../ROOT-RUNBOOK-GEN15.
 | g15-61-prepare-hf-space.sh | B | HF Space overlay (Dockerfile, README, pinned overlay files) for the rebind commit |
 | g15-62-prepare-cf.sh | B | CF review variables from the rebind commit (pinned image, --network=none --pull=never, or --no-docker) |
 | g15-64-hf-deploy.py | B | --check offline; **[PROVIDER]** --provider-change-approved --expect-hf-config-sha256 (epoch ≥ 2 policy enforced) |
-| g15-65-cf-deploy.sh | B | --plan offline (patched scratch bundle via make_cf_gen15.py --deploy-bundle, allow-listed public vars, sizes only); **[PROVIDER]** --provider-change-approved |
+| g15-65-cf-deploy.sh | B | --plan offline (patched scratch bundle via make_cf_gen15.py --deploy-bundle, allow-listed public values, sizes only); **[PROVIDER]** --provider-change-approved (v2: wrangler secret bulk + deploy --keep-vars, plain-var migration, spend-path enables refused unless G15_CF_ALLOW_SPEND_PATH_ENABLE=1) |
 | ../foedus/ | **R** later | production FOEDUS projector + Sophia admit/retire/project/flip/recover (runbook S) |
 | ../gate-fix/ | **R** later | postboot gate leak fix: patch, patched file, test (runbook F) |
 
@@ -35,8 +35,8 @@ Tests (all offline):
 * python3 tests/gen15-authority/run_release_authority_tests.py → RELEASE_AUTHORITY_TESTS=PASS (released == overlay, 7/8, the 8th is the stale tag test).
 * CF renewal: gen15/witness-renewal (node --test): 95/98, the 3 failures are pre-existing native-Wasm tests (86/89 unpatched).
 * python3 tests/gen15-admission/test_gen15_rebind_scripts.py → g15-60 --dry-run on a throwaway clone, g15-61, g15-62 --no-docker,
-  g15-64 --check, g15-65 --plan; asserts every provider command is printed with [PROVIDER] (needs the public epoch-1 policy until
-  16 Dec 14:52 SAST, then G15_TEST_POLICY=<epoch-2 policy>).
+  g15-64 --check, g15-65 --plan; asserts every provider command is printed with [PROVIDER] (default policy: the epoch-2
+  policy ~/arda-gen15-prep/out/epoch2/enrollment.json, sha 607934f2…; 9 tests incl. 5 CfDeployGuards).
 * python3 gen15/foedus/test_sophia_foedus.py (24) and python3 gen15/gate-fix/test_gate_fix.py (16, incl. the tpm2 symlink-alias regression).
 
 Known limits: the provider steps of g15-60..65 have never run (offline only); the docker build of the HF Space and g15-62's

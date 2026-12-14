@@ -241,7 +241,7 @@ SEALED=$(sha256sum ~/arda-gen15-prep/out/g15-request.json | cut -d' ' -f1)
 Witness rebind to generation 15 (g14-60/61/62/64/65 equivalents; offline-tested by
 tests/gen15-admission/test_gen15_rebind_scripts.py). Steps marked **[PROVIDER]** change GitHub/HF/CF state (no leaf, no Rekor):
 ```bash
-EP=~/arda-gen15-prep/out/epoch2/enrollment.json                                  # the epoch-2 policy from (W) 7
+EP=~/arda-gen15-prep/out/epoch2/enrollment.json   # epoch-2 policy (W 7), ENROLL_SHA=607934f23fc0e031bfe4dffff9b4a0c6ad209164e1f16631d7604e9e8c31db84
 bash g15-60-rebind-witnesses.sh ~/arda-gen15-prep/out/g15-request.json $EP          # Q1 B: local worktree + commit on a NEW
 #   branch arda/gen15-quorum-rebind-<stamp> off the deployed r2 lineage (52d11b9); make_witness_gen15 --provider-tree;
 #   inputs/generation15-staging-request.json; REVIEWED_REQUEST_SHA256=$SEALED; REVIEWED_SOURCE_FILES.json regenerated
@@ -255,7 +255,8 @@ python3 g15-64-hf-deploy.py <out> --check                                       
 bash g15-62-prepare-cf.sh <worktree> <out> [--cf-config F --cf-config-sha256 H]     # Q5 B: docker --pull=never --network=none
 bash g15-65-cf-deploy.sh <out>/cf-live/<dir>/cf-review-variables.json --plan        # Q6 B: offline patched-bundle check
 # Q7 [PROVIDER] HF:  ~/GitHub/EdgeK-BEAST/.venv/bin/python g15-64-hf-deploy.py <out> --provider-change-approved --expect-hf-config-sha256 <hf.json sha>
-# Q8 [PROVIDER] CF:  bash g15-65-cf-deploy.sh <cf-review-variables.json> --provider-change-approved
+# Q8 [PROVIDER] CF:  bash g15-65-cf-deploy.sh <cf-review-variables.json> --provider-change-approved   (v2: secret bulk; refuses
+#   ARDA_CF_RELEASE_ENABLED=true without G15_CF_ALLOW_SPEND_PATH_ENABLE=1 — that flag belongs to the X go)
 ```
 Check `load_runtime` in a ready run before going on.
 ```bash
@@ -269,6 +270,30 @@ sudo install -m 755 -o root -g root <stage>/gen15-host-bootstrap.py /usr/local/l
 sudo bash g15-50-install-approval.sh <permit-pem-sha> $SEALED <context-sha> $ENROLL_SHA    # R: creates /etc/arda/gen15-admission
 sudo -n /usr/bin/python3 -I -S -B /usr/local/libexec/arda/gen15-host-bootstrap.py checkpoint   # R: read-only, must pass
 ```
+
+**Q run log — 14 Dec 2026, 18:00–18:10 SAST (Byron's go for Q at 18:00; NOT X).**
+* **Q1–Q8 BLOCKED (not run): there is no sealed gen15 request yet.** g15-40 --manifest needs a gen15 manifest STAGED in the ledger
+  on this boot (G4), and G4 follows I and C, which are all root and none has run: /usr/lib/arda/releases/gen15-foedus-r1 does not
+  exist, /run/arda has no foedus-gen15-cutover.json, and /var/lib/arda/projection has no measured-critical-v15-*.json. The rehearsal
+  request is never for witnesses (g15-60 refuses it without --dry-run). hf.json/github.json bind stage_request_sha256 = the sealed
+  request, so they cannot be rebound before G4 + g15-40. Byron (root, same boot as X): I, C, G4 exactly as written above, then tell me.
+* Ready for when the request exists: EP=~/arda-gen15-prep/out/epoch2/enrollment.json,
+  ENROLL_SHA=607934f23fc0e031bfe4dffff9b4a0c6ad209164e1f16631d7604e9e8c31db84 (g15-41 --enrollment-sha256), G15_TEST_POLICY=$EP (now
+  the test default). Q5: pass the renewed CF config: --cf-config ~/arda-gen15-prep/out/w-renewal/run-20261214/cf-fresh-ceremony.8tojyn11/cf-config.json
+  --cf-config-sha256 cc05b933ca54d640bc7877b4ea6fd3e45859d3e195551a411bec7c534856e75f.
+* g15-65 v2 (backup g15-65-cf-deploy.sh.bak-q-20261214): wrangler secret bulk + deploy --keep-vars, no --var. Reads binding names/types
+  first; targets still bound as plain_text (ARDA_CF_ENROLLMENT_JSON, ARDA_CF_RELEASE_*) are migrated by one deploy without --keep-vars
+  then secret bulk, only if the file covers every plain var; checks afterwards that every target is secret_text. Live mode refuses
+  spend-path enables (ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL, ARDA_CF_RELEASE_ENABLED != "false") with exit 3 unless
+  G15_CF_ALLOW_SPEND_PATH_ENABLE=1. **Q8 as generated sets ARDA_CF_RELEASE_ENABLED=true** (tools/prepare_cf_review.py) = the review-vote
+  signing path, so Q8 will be refused until Byron decides: deploy Q8 with "false" now and flip to "true" only inside the X go, or
+  run Q8 with the flag as part of X.
+* Provider changes (enables OFF): CF ARDA_CF_RELEASE_ENABLED true → false (plain var, wrangler deploy --keep-vars from the unchanged
+  W bundle; version 2267c28d-807e-44bd-a0e4-6b078db98784; healthz now enrollment_only/WAITING_OR_CACHED; release path was already inert
+  because the gen14 release config fails the gen15 stage pin). GitHub ARDA_PROVIDER_DEPLOYMENT_ENABLED true → false (16:05:39Z); X's
+  predispatch needs it true again. Already off: ARDA_ENROLLMENT_ENABLED, ARDA_EXISTING_KEY_RENEWAL_ENABLED, CF renewal enable (deleted),
+  HF renewal variables (deleted). No push, no HF change, no leaf, no Rekor.
+* Tests: tests/gen15-admission/test_gen15_rebind_scripts.py with the epoch-2 policy: 9/9 OK (4 RebindChain + 5 new CfDeployGuards).
 
 ## (X) Admission attempt — **NEEDS BYRON'S EXPLICIT GO: spends CF HSS leaf 8 + one Rekor entry**
 Offline first (free): `python3 g15_collect.py collect --rehearse --request ~/arda-gen15-prep/out/g15-request.json`.
