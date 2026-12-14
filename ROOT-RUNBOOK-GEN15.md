@@ -11,6 +11,87 @@ Findings behind this order: gen15/FINDINGS-20261214.md. Tooling: gen15/admission
 The qualification run (a) **PASSED** 13/13 (03113d3). CF leaf plan: **leaf 7 = enrollment renewal, leaf 8 = gen15 admission vote**.
 Cutover now comes **before** admission: the gen15 preflight requires the cutover receipt.
 
+## REDO after reboot 14 Dec 2026 — new boot d0f52269-9db0-480e-b0ea-d093f8865262 (log-budget entry); written 14 Dec ~19:55 SAST
+**Why:** X on boot 09a9bf12 aborted at capture (HTTP_400_PCR_POLICY_MISMATCH; no vote, no leaf, no Rekor). Byron rebooted into "Valinor TPM log-budget test"
+(rule: **every gen15 boot uses that entry** — PCR 8/9 depend on it). PCR 8/9 now match; **PCR 11 does not and a reboot cannot fix it** (see FINDINGS
+"PCR gate failure and PCR 11"): it is the chain of the single row of arda_measured_generation (now gen14 measured-0d7eb35c, digest 3ba2eecd…) + policy digest,
+extended by the FIRST postboot run; approved b51e5ade… = the old gen12 row (measured-b28567e9). Observed on this boot: bc686839… at 19:47:17 SAST.
+**Legend:** R = Byron, root; B = agent, no root, no provider; P = agent, provider change (needs Byron's go); G = needs the X go.
+**Stays valid:** epoch-2 enrollment 607934f2… (to 13 Jan 2027 17:55 SAST), permit key 3918ded7…, PR 36 (main dc91da4, permit authority gen15), CF HSS leaf 8
+(unspent; next_leaf 8), the witness image, gen15 release files under /usr/lib/arda/releases/gen15-foedus-r1 (verify only).
+**Void (bound to boot 09a9bf12):** request f4dcc831…, context 9ccb3e92…, plan e28f8fe4…, G4 manifest measured-d17df871…, cutover receipt, gen15 links/progs/pins in
+/sys/fs/bpf (gone), rebind branch arda/gen15-quorum-rebind-20261214T181037 + its GitHub variables, HF Space overlay, CF release config (generation 15, old request),
+runtime pin 3c065ffc… (pins the old request), /etc/arda/gen15-admission contents, collector repo ~/arda-gen15-work/arda-pq-witnesses.
+**Clock:** the CF ceremony config cc05b933… (w-renewal/run-20261214/cf-fresh-ceremony.8tojyn11/cf-config.json) expires **15 Dec 2026 17:29:59 SAST**; g15-62
+and cf_operator status need it, so everything through Q8 must be done before then. G4 manifest and CF stage window: 7 days from the NEW stage.
+**Hard-coded values:** the scripts take request/manifest/stamp from arguments or out/; the only literals left are comments and the generation constants (checked 14 Dec).
+Old out/ files are moved aside by step 6, never deleted.
+
+```bash
+cd ~/arda-foedus-gen14-work/gen15/admission; OUT=~/arda-gen15-prep/out; EP=$OUT/epoch2/enrollment.json
+ENROLL_SHA=607934f23fc0e031bfe4dffff9b4a0c6ad209164e1f16631d7604e9e8c31db84
+# 0  B  PCR gate (read-only). Waits up to 150 s for the first postboot run to extend PCR 11.
+python3 g15-00-pcr-gate.py --wait 150          # expect PCR_GATE_PASS. STOP on PCR_GATE_FAIL. NOW: FAIL on PCR 11 (bc686839 vs b51e5ade)
+# 0b DECISION D1 (Byron) — only if PCR 11 fails: the approved baseline b51e5ade is the OLD gen12 table row and cannot recur. Either
+#    (a) re-baseline PCR 11 to the explained value (needs: new approved-pcrs.json in /etc/arda/gen15-admission AND public-r13 of the witness trees,
+#        a new R13 policy sha accepted by the arda-r13-verifier worker, and a new signed boot deployment pinning r13_policy_sha256 — NOT yet designed,
+#        NOT authorised), or (b) restore the table row (root edit of ring0 generation state; not recommended). Nothing below runs before D1.
+# 0c B  R13 capture-only probe, after D1 and after step 12 (it needs the installed context): spends no leaf, no Rekor, no GitHub run
+python3 g15_collect.py collect --stop-before votes     # expect OK_STOPPED_BEFORE_VOTES; HTTP_400_PCR_POLICY_MISMATCH again => the gate was not really passed
+# 1  R  I: verify only (the release dir survives reboots); reinstall per section I if a hash differs
+sha256sum /usr/lib/arda/releases/gen15-foedus-r1/arda_os/backend/services/bpf/* /usr/lib/arda/releases/gen15-foedus-r1/arda_os/backend/services/arda_bpf_authority.py
+# 2  R  baselines for C and K (live BPF, read-only)
+sudo /usr/sbin/bpftool link show > /tmp/g15-links-before.txt; sudo /usr/sbin/bpftool map dump pinned /sys/fs/bpf/arda/state_map > /tmp/g15-state-before.txt
+sudo /usr/sbin/bpftool map dump pinned /sys/fs/bpf/arda/deny_count > /tmp/g15-deny-before.txt
+#    C preconditions on this boot: /run/arda has no foedus-gen15-cutover.json (checked: only ring0-ready*, ring0-restore.json); no gen15 links; arda-ring0 + -verify active
+# 3  R  C: section (C) exactly (cutover, receipt, checks). Expect FOEDUS_GEN15_CUTOVER=STACKED_OVER_GEN14, empty enrolment map. Never enrol 3260.
+# 4  R  (optional) read-only: python3 g15-10-clean-stale-generation-rows.py --count     (the reboot emptied the map; expect about 0)
+# 5  R  G4: section (G4) exactly (g15-22-build-and-stage.sh, build+stage back to back). Byron reports: manifest id, digest, scope, expiry.
+# 6  B  move the old boot's artifacts aside, then seal
+S=$(date +%Y%m%dT%H%M%S); for f in g15-request.json g15-approved-context.json g15-approved-context.sha256 g15-staged.json collector-state.json; do [ -e $OUT/$f ] && mv $OUT/$f $OUT/$f.boot09a9bf12-$S; done
+python3 g15-40-make-request.py --manifest /var/lib/arda/projection/measured-<NEW-ID>.json | tee $OUT/g15-40-$S.log     # new SEALED
+SEALED=$(sha256sum $OUT/g15-request.json | cut -d' ' -f1); echo $SEALED
+# 7  B  Q1 (new branch, new stamp; g15-60 now also re-pins github_review_config POLICY to the epoch-2 sha)
+bash g15-60-rebind-witnesses.sh $OUT/g15-request.json $EP | tee $OUT/g15-60-$S.log      # prints branch arda/gen15-quorum-rebind-<STAMP>, RO dir, shas
+#    RO=$OUT/rebind-<STAMP>; check github.json commit_sha == the printed commit (no second commit needed)
+# 8  P  Q2 — exactly the lines g15-60 printed: back up the 4 repo variables first (gh api repos/Byron2306/arda-pq-witnesses/actions/variables/NAME > out/q-provider-backup/before-<S>-NAME.json),
+#       git push -u origin <branch> (new branch; never main, never force), deployment-branch policy for arda-pq-review, then gh variable set
+#       ARDA_ENROLLMENT_JSON / ARDA_GITHUB_CONFIG_JSON / ARDA_GITHUB_CONFIG_SHA256 / ARDA_APPROVED_COMMIT_SHA. Secret scan of the diff vs 52d11b9 before the push.
+#       All enables stay false (PROVIDER_DEPLOYMENT, PERMIT, ENROLLMENT, RENEWAL, RELEASE).
+# 9  B  Q3-Q6 (offline)
+bash g15-61-prepare-hf-space.sh <worktree> $RO ; python3 g15-64-hf-deploy.py $RO --check
+bash g15-62-prepare-cf.sh <worktree> $RO --cf-config ~/arda-gen15-prep/out/w-renewal/run-20261214/cf-fresh-ceremony.8tojyn11/cf-config.json --cf-config-sha256 cc05b933ca54d640bc7877b4ea6fd3e45859d3e195551a411bec7c534856e75f
+#    => $RO/cf-live/cf-review-config.<id>/cf-review-variables.json has ARDA_CF_RELEASE_ENABLED="true" (as generated). Make the safe copy (never edit the original):
+python3 - $RO/cf-live/cf-review-config.<id> <<'PY'
+import json,os,sys; d=sys.argv[1]; v=json.load(open(d+'/cf-review-variables.json')); assert v['ARDA_CF_RELEASE_ENABLED']=='true'; v['ARDA_CF_RELEASE_ENABLED']='false'
+fd=os.open(d+'/cf-review-variables.release-disabled.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600); os.write(fd,json.dumps(v,sort_keys=True,separators=(',',':')).encode())
+PY
+bash g15-65-cf-deploy.sh $RO/cf-live/cf-review-config.<id>/cf-review-variables.release-disabled.json --plan
+# 10 P  Q7 HF, Q8 CF (RELEASE_ENABLED=false, no G15_CF_ALLOW_SPEND_PATH_ENABLE)
+~/GitHub/EdgeK-BEAST/.venv/bin/python g15-64-hf-deploy.py $RO --provider-change-approved --expect-hf-config-sha256 <hf.json sha>
+bash g15-65-cf-deploy.sh $RO/cf-live/cf-review-config.<id>/cf-review-variables.release-disabled.json --provider-change-approved
+#    verify: HF healthz configured_for_review_only; CF healthz enrollment_only; cf_operator status ACTIVE next_leaf 8 (read-only)
+# 11 B  context, runtime, collector repo (offline)
+python3 g15-41-make-context.py --request $OUT/g15-request.json --permit-public-key $OUT/gen15-permit-public.pem --enrollment-sha256 $ENROLL_SHA
+bash g15-55-build-runtime.sh $SEALED ~/.local/share/arda/venvs/shadow-sigstore-4.5.0/bin/python        # prints GEN15_RUNTIME_STAGE / _MANIFEST_SHA256 / _BOOTSTRAP_SHA256
+bash g15-66-prepare-collector-repo.sh $SEALED
+# 12 R  install (the old releases/3c065ffc… dir may stay; g15-50 backs up the existing /etc/arda/gen15-admission itself)
+S=<GEN15_RUNTIME_STAGE>; PIN=<MANIFEST_SHA256>
+sudo install -d -m 755 -o root -g root /usr/lib/arda/gen15-admission /usr/lib/arda/gen15-admission/releases
+sudo cp -a $S/payload /usr/lib/arda/gen15-admission/releases/$PIN; sudo chown -R root:root /usr/lib/arda/gen15-admission/releases/$PIN; sudo chmod 700 /usr/lib/arda/gen15-admission/releases/$PIN
+sudo install -m 755 -o root -g root $S/gen15-host-bootstrap.py /usr/local/libexec/arda/gen15-host-bootstrap.py
+sudo bash g15-50-install-approval.sh <permit-pem-sha 3918ded7…> $SEALED <context-sha from g15-41> $ENROLL_SHA
+sudo sh -c "umask 022; for n in runtime activation-runtime; do printf '%s\n' $PIN > /etc/arda/gen15-admission/\$n.sha256; done; printf '%s\n' <BOOTSTRAP_SHA256> > /etc/arda/gen15-admission/activation-bootstrap.sha256; chmod 644 /etc/arda/gen15-admission/*.sha256"
+sudo -n /usr/bin/python3 -I -S -B /usr/local/libexec/arda/gen15-host-bootstrap.py checkpoint        # expect GEN15_HOST_CHECKPOINT_PASS, this boot_id
+# 13 B  probe 0c now (after D1); re-run the PCR gate; confirm no runs queued
+# 14 P  X pre-steps (provider, no spend): permit-environment variables for the NEW plan: ARDA_GEN14_PERMIT_PLAN_SHA256=<plan from g15-41>,
+#       ARDA_GEN14_PERMIT_CONTEXT_SHA256=<context sha>, ARDA_GEN14_PERMIT_BOOT_ID=<boot id of the boot that sealed the request> (env arda-gen14-permit-authority).
+#       ARDA_GEN14_PERMIT_APPROVED_COMMIT stays dc91da4f… (re-check main with git ls-remote; change only if main moved). PEM sha stays 3918ded7….
+# 15 G  X: section (X) G1-G8 with the NEW rebind branch name and G15_WITNESS_REPO=~/arda-gen15-work/arda-pq-witnesses; then the post-X cleanup.
+```
+**Needs a decision / go:** D1 (PCR 11 baseline) before anything else; a fresh explicit go for steps 8 and 10 (the earlier Q go covered the sealed request f4dcc831 and its
+branch; they are the same kinds of provider changes and the enables stay false); and the X go itself.
+
 ## Pinned artifacts (sha256; reproducible: `make clean all` twice gives identical bytes — REPRODUCIBLE_GEN15=PASS)
 | artifact | sha256 |
 |---|---|
