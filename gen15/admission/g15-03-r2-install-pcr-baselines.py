@@ -32,16 +32,20 @@ def replace(path, data):
     with os.fdopen(fd, 'wb') as f: f.write(data); f.flush(); os.fsync(f.fileno())
     os.chown(tmp, st.st_uid, st.st_gid); os.replace(tmp, p)
     print(f'  installed {p} (backup {bak}); rollback: cp -a {bak} {p}')
-prof = json.loads(Path(a.profile).read_text()); r13 = prof['r13']
-target = Path(r13['approved_pcrs']); cur = target.read_bytes()
-print('R2a profile r13.approved_pcrs ->', target, '| current sha', sha(cur)[:16], '| profile deployment_envelope ->', prof['deployment_envelope'])
+prof = json.loads(Path(a.profile).read_text()); r13 = prof.get('r13')
 new_raw = Path(a.new_approved).read_bytes()
 need(sha(new_raw) == a.new_sha, 'new approved-pcrs.json does not hash to ' + a.new_sha[:8])
-old, new = json.loads(cur), json.loads(new_raw)
-need(sha(cur) in (a.old_sha, a.new_sha) or old.get('11') == OLD11, 'installed approved-pcrs.json is neither the known old file nor the new one')
-changed = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
-print('   diff vs current: PCRs', changed, '(expected [11], or [] when already installed)')
-need(changed in (['11'], []), 'unexpected approved-pcrs diff')
+new = json.loads(new_raw); target = None
+if r13 is None:
+    print('R2a SKIPPED: production profile has no r13 section (no production observer on this host); the gen15 admission copy is installed by g15-50 in REDO step 12. profile deployment_envelope ->', prof['deployment_envelope'])
+else:
+    target = Path(r13['approved_pcrs']); cur = target.read_bytes()
+    print('R2a profile r13.approved_pcrs ->', target, '| current sha', sha(cur)[:16], '| profile deployment_envelope ->', prof['deployment_envelope'])
+    old = json.loads(cur)
+    need(sha(cur) in (a.old_sha, a.new_sha) or old.get('11') == OLD11, 'installed approved-pcrs.json is neither the known old file nor the new one')
+    changed = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+    print('   diff vs current: PCRs', changed, '(expected [11], or [] when already installed)')
+    need(changed in (['11'], []), 'unexpected approved-pcrs diff')
 bpath = Path(a.baseline); base = json.loads(bpath.read_text())
 print('R2b baseline', bpath, '| PCR11 now', base['pcrs']['11'][:8], '| approved_boot', base['approved_boot'].get('generation'), base['approved_boot'].get('manifest_id'))
 need(base['pcrs']['11'] in (OLD11, NEW11), 'baseline PCR 11 is neither the old nor the new value')
@@ -53,7 +57,7 @@ nb['baseline_name'] = 'arda-gen14-pcr11-rebaseline-' + a.stamp; nb['generated_at
 print('   new baseline: PCR11', NEW11[:8], '| approved_boot', nb['approved_boot']['generation'], nb['approved_boot']['manifest_id'], '(PCRs 0,1,7 unchanged; the gate compares only "pcrs")')
 if not a.apply:
     print('DRY RUN: nothing written. Re-run with --apply as root.'); sys.exit(0)
-if sha(cur) != a.new_sha: replace(target, new_raw)
+if target is not None and sha(cur) != a.new_sha: replace(target, new_raw)
 hist = bpath.parent / 'history' / f"approved-pcr-baseline-pre-pcr11-rebaseline-{a.stamp}.json"
 hist.write_bytes(bpath.read_bytes()); os.chmod(hist, 0o644); print('  history copy of the old baseline:', hist)
 replace(bpath, (json.dumps(nb, indent=2, sort_keys=True) + '\n').encode())
