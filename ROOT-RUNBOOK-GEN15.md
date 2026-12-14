@@ -106,6 +106,25 @@ extended by the FIRST postboot run; approved b51e5ade… = the old gen12 row (me
 - Provider state (read-only): PROVIDER_DEPLOYMENT_ENABLED=false, PERMIT_ENABLED=false, RELEASE_ENABLED=false; 0 waiting/queued/in-progress runs. No provider change yet.
 - Old-boot out/ artifacts moved aside before G4 (so G4's new g15-staged.json is not moved by step 6).
 - NEXT: R steps 2-5 (baselines, C cutover, stale count, G4) - Byron.
+- 20:46 R (Byron) steps 2-5: cutover STACKED_OVER_GEN14 (bprm_link 4 -> prog 113, file_open_link 5 -> prog 114; prog 32 kept; receipt object ca9aac7a,
+  boot 56ce4a7c; state_map/deny_count diffs empty; enrolment map []); step 4 skipped (needs root); G4 STAGED measured-8cd67a5bd32a47cc9cfe98f2e705c399,
+  digest 9db1fea5..., 137 entries, scope 3260, expires 21 Dec 2026 20:46:06 SAST (18:46:06Z).
+- 20:47 B step 6: g15-40 sealed request cd727e979787b87e729c58b640f9b3145b4f8463c972b3c3d3a6f6cfba60a124 (SEALED_UNSIGNED, r13 a032e84c, live_prior deployment 0bd6731a),
+  plan d5faf03705487e9b1485e3029380fcee673bd44ed969b559cc783d56ce40b212, deployment_sha256 dc08e65a..., log out/g15-40-20261214T204706.log.
+- 20:47 B step 7: g15-60 -> branch arda/gen15-quorum-rebind-20261214T204718, commit 3685f6a489d5b0cd9edac70d8c17da8b002694e1, RO out/rebind-20261214T204718;
+  public-r13/approved-pcrs 143d8818, POLICY 607934f2, source manifest 1ccc4a73..., github.json dd7068e7..., hf.json 26bff852...; tests OK.
+- 20:48 P step 8 (Q2): backups out/q-provider-backup/before-20261214T204706-*.json. Pushed the new branch (no force); env arda-pq-review branch policy id 70958466;
+  ARDA_ENROLLMENT_JSON 607934f2 -> 607934f2 (unchanged value); ARDA_GITHUB_CONFIG_JSON/SHA256 fd357226 -> dd7068e7; ARDA_APPROVED_COMMIT_SHA 3ac87b4d -> 3685f6a4.
+  ARDA_PROVIDER_DEPLOYMENT_ENABLED false (untouched).
+- 20:49 B step 9: g15-61 HF space ready (22 overlay files, approved-pcrs 143d8818); g15-64 --check PASS; g15-62 CF config 20f2d8da... (dir cf-review-config.dtop6df9,
+  release config carries r13 a032e84c and request cd727e97); release-disabled copy made; g15-65 --plan OK.
+- 20:49-20:50 P step 10: Q7 HF: backup out/hf-space-backup-20261214T204936, overlay uploaded, variables set (config 26bff852), healthz configured_for_review_only.
+  Q8 CF: secret bulk (4) + deploy, version 14e53d56-6ae4-444a-98ee-23c9a6491588, ARDA_CF_RELEASE_ENABLED=false, healthz enrollment_only / KEEP_CLOSED.
+  cf_operator status (read-only): ACTIVE, next_leaf 8, key 0718f17f. Q8 landed well before the 15 Dec 17:29:59 SAST ceremony expiry.
+- 20:49-20:52 B step 11: g15-41 context c18b1bc38546d4bed79803464049b4e25e84249d280fcdfc783eb0cc76a0d29c (deployment 0bd6731a, rekor policy bc9f7bea);
+  g15-55 stage out/arda-gen15-runtime-awgx9v49, runtime manifest 1279a9503904a8c4186675a8846d9b24279e29136562dc4e879c40d222dd026c,
+  bootstrap 468a2220fb2e62b6e22c8925f46cec5063daabef28ce1cc5f648680b8aec639e (tests: 11 known, 0 unexpected); g15-66 collector repo for cd727e97.
+- NEXT: R step 12 (install runtime + g15-50 + pins + checkpoint) - Byron. Then B 13 (probe 0c via collector, PCR gate), P 14 (permit variables).
 
 **Legend:** R = Byron, root; B = agent, no root, no provider; P = agent, provider change (needs Byron's go); G = needs the X go.
 **Stays valid:** epoch-2 enrollment 607934f2… (to 13 Jan 2027 17:55 SAST), permit key 3918ded7…, PR 36 (main dc91da4, permit authority gen15), CF HSS leaf 8
