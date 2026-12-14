@@ -93,6 +93,20 @@ Still open for Q1: g15-60 must copy the new approved-pcrs.json into providers/pu
 (rule: **every gen15 boot uses that entry** — PCR 8/9 depend on it). PCR 8/9 now match; **PCR 11 does not and a reboot cannot fix it** (see FINDINGS
 "PCR gate failure and PCR 11"): it is the chain of the single row of arda_measured_generation (now gen14 measured-0d7eb35c, digest 3ba2eecd…) + policy digest,
 extended by the FIRST postboot run; approved b51e5ade… = the old gen12 row (measured-b28567e9). Observed on this boot: bc686839… at 19:47:17 SAST.
+### REDO run log — boot 56ce4a7c-9a5d-45de-8968-eb59ef4375fd (Byron's 20:36 SAST reboot into log-budget; go: "full REDO incl. provider steps 8, 10, 14; stop before X")
+- 20:40 B: Byron's g15-03 no-r13 patch committed (d6f98cc). gen15-request.DRAFT.json regenerated: r13_policy a032e84c..., live_prior.deployment_sha256 0bd6731a...,
+  boot 56ce4a7c, scope 3260 (backup gen15-request.DRAFT.json.bak-redo-a49-20261214). g15-request.REHEARSAL.json regenerated the same way (old copy *.pre-pcr11-*).
+- step 0 B: PCR_GATE_PASS 7/7 against out/pcr11-rebaseline-20261214-v3/approved-pcrs.json (143d8818); against the default /etc copy: FAIL (old 56ce399a, until step 12).
+- 0c B: R13 probe with the UNMODIFIED reviewed attest_cloud (ARDA-R13-Attest UA), policy a032e84c, verifier pin 3fc3be4f: R13_V2_EVIDENCE=PASS, boot 56ce4a7c,
+  PCRs 0 a1686da8 / 1 218d0a95 / 4 57e9c414 / 7 c7ef23e2 / 8 6290ed37 / 9 d222c07a / 11 bc686839 (out/probe-0c-20261214T204123). No leaf, no Rekor, no GitHub run.
+  (The collector form g15_collect.py collect --stop-before votes still needs the step-12 context; re-run it at step 13.)
+- Q1 open item fixed: g15-60 copies out/pcr11-rebaseline-20261214-v3/approved-pcrs.json (sha-checked 143d8818) into providers/public-r13, updates SHA256SUMS.json, and
+  asserts NodePolicy(public-r13) == request deployment.r13_policy_sha256 before committing (backup g15-60...bak-pcr11-20261214). Rebind chain tests 9/9 OK.
+- step 1 (I) verified read-only by the agent (no root needed): all 5 files in /usr/lib/arda/releases/gen15-foedus-r1 match the pinned table.
+- Provider state (read-only): PROVIDER_DEPLOYMENT_ENABLED=false, PERMIT_ENABLED=false, RELEASE_ENABLED=false; 0 waiting/queued/in-progress runs. No provider change yet.
+- Old-boot out/ artifacts moved aside before G4 (so G4's new g15-staged.json is not moved by step 6).
+- NEXT: R steps 2-5 (baselines, C cutover, stale count, G4) - Byron.
+
 **Legend:** R = Byron, root; B = agent, no root, no provider; P = agent, provider change (needs Byron's go); G = needs the X go.
 **Stays valid:** epoch-2 enrollment 607934f2… (to 13 Jan 2027 17:55 SAST), permit key 3918ded7…, PR 36 (main dc91da4, permit authority gen15), CF HSS leaf 8
 (unspent; next_leaf 8), the witness image, gen15 release files under /usr/lib/arda/releases/gen15-foedus-r1 (verify only).
@@ -108,7 +122,7 @@ Old out/ files are moved aside by step 6, never deleted.
 cd ~/arda-foedus-gen14-work/gen15/admission; OUT=~/arda-gen15-prep/out; EP=$OUT/epoch2/enrollment.json
 ENROLL_SHA=607934f23fc0e031bfe4dffff9b4a0c6ad209164e1f16631d7604e9e8c31db84
 # 0  B  PCR gate (read-only). Waits up to 150 s for the first postboot run to extend PCR 11.
-python3 g15-00-pcr-gate.py --wait 150          # expect PCR_GATE_PASS. STOP on PCR_GATE_FAIL. NOW: FAIL on PCR 11 (bc686839 vs b51e5ade)
+python3 g15-00-pcr-gate.py --approved $OUT/pcr11-rebaseline-20261214-v3/approved-pcrs.json --wait 150   # until step 12 (default path is the OLD /etc copy 56ce399a => FAIL). expect PCR_GATE_PASS. STOP on PCR_GATE_FAIL. NOW: FAIL on PCR 11 (bc686839 vs b51e5ade)
 # 0b DECISION D1 (Byron) — only if PCR 11 fails: the approved baseline b51e5ade is the OLD gen12 table row and cannot recur. Either
 #    (a) re-baseline PCR 11 to the explained value (needs: new approved-pcrs.json in /etc/arda/gen15-admission AND public-r13 of the witness trees,
 #        a new R13 policy sha accepted by the arda-r13-verifier worker, and a new signed boot deployment pinning r13_policy_sha256 — NOT yet designed,
@@ -125,7 +139,8 @@ sudo /usr/sbin/bpftool map dump pinned /sys/fs/bpf/arda/deny_count > /tmp/g15-de
 # 4  R  (optional) read-only: python3 g15-10-clean-stale-generation-rows.py --count     (the reboot emptied the map; expect about 0)
 # 5  R  G4: section (G4) exactly (g15-22-build-and-stage.sh, build+stage back to back). Byron reports: manifest id, digest, scope, expiry.
 # 6  B  move the old boot's artifacts aside, then seal
-S=$(date +%Y%m%dT%H%M%S); for f in g15-request.json g15-approved-context.json g15-approved-context.sha256 g15-staged.json collector-state.json; do [ -e $OUT/$f ] && mv $OUT/$f $OUT/$f.boot09a9bf12-$S; done
+#    (old-boot artifacts were moved aside BEFORE G4 on 14 Dec ~20:55 by the agent - suffix .boot09a9bf12-<S>; do NOT move g15-staged.json here, G4 just wrote it)
+S=$(date +%Y%m%dT%H%M%S)
 python3 g15-40-make-request.py --manifest /var/lib/arda/projection/measured-<NEW-ID>.json | tee $OUT/g15-40-$S.log     # new SEALED
 SEALED=$(sha256sum $OUT/g15-request.json | cut -d' ' -f1); echo $SEALED
 # 7  B  Q1 (new branch, new stamp; g15-60 now also re-pins github_review_config POLICY to the epoch-2 sha)

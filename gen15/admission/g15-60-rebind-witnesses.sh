@@ -14,6 +14,7 @@
 #      request_sha256 := the new sha
 #   5. tools/github_review_config.py (+ its test) re-pinned to the new branch's workflow ref (g14-60b)
 #   6. validate_request + the provider/proposal/config tests; one local commit
+#   (D1a) providers/public-r13/approved-pcrs.json := the PCR 11 re-baselined set (143d8818), checked against the request r13 policy
 # and writes the public provider configs github.json / hf.json (policy = the epoch-2 enrollment) to
 # $G15_OUT/rebind-<stamp>/. It never pushes, fetches, sets a variable, deploys or touches a secret.
 # PROVIDER-CHANGING follow-ups are only PRINTED (push, environment branch policy, gh variables, HF, CF).
@@ -36,6 +37,14 @@ git -C "$REPO" worktree add -q "$WT" -b "$BR" "$BASE"
 cd "$WT"
 python3 -B "$HERE/witness-gen15/make_witness_gen15.py" "$WT" --provider-tree
 cp "$REQ" inputs/generation15-staging-request.json
+# D1(a) PCR 11 re-baseline (14 Dec 2026): providers/public-r13/approved-pcrs.json := the reviewed new set (policy a032e84c), so the
+# PinnedR13 gate of every provider (provider_runtime.py, prepare_cf_review.py, HF overlay) matches the request's deployment.r13_policy_sha256.
+APPROVED_PCRS=${G15_APPROVED_PCRS:-$HOME/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/approved-pcrs.json}
+APPROVED_PCRS_SHA=${G15_APPROVED_PCRS_SHA256:-143d881812812b15c3ad39d0c067c2eeebcf6a7f65961cdf307407ca96b040b8}
+[ "$(sha256sum "$APPROVED_PCRS" | cut -d' ' -f1)" = "$APPROVED_PCRS_SHA" ] || { echo "approved-pcrs $APPROVED_PCRS is not $APPROVED_PCRS_SHA"; exit 1; }
+PREV_PCRS_SHA=$(sha256sum providers/public-r13/approved-pcrs.json | cut -d' ' -f1)
+cp "$APPROVED_PCRS" providers/public-r13/approved-pcrs.json
+[ -f SHA256SUMS.json ] && sed -i "s/$PREV_PCRS_SHA/$APPROVED_PCRS_SHA/" SHA256SUMS.json
 python3 -I -B - "$SHA" "$OVERLAY" "$BR" "$OLD_REF" "$HERE/witness-gen15/make_witness_gen15.py" <<'PY'
 import json, re, sys, hashlib, shutil
 from pathlib import Path
@@ -47,6 +56,13 @@ assert H(raw) == sha
 req = json.loads(raw)
 assert raw == canon(req) + b"\n", "request must be canonical JSON + newline (g15-40 writes it that way)"
 assert req["generation"] == 15 and req["activation_plan"]["prior_generation"] == 12, "not a 12->15 request"
+sys.path.insert(0, "r13-source")
+import r13_v2
+from cryptography.hazmat.primitives import serialization
+_pol = r13_v2.NodePolicy(serialization.load_pem_public_key(Path("providers/public-r13/ak-public.pem").read_bytes()),
+                         json.loads(Path("providers/public-r13/approved-pcrs.json").read_bytes()))
+assert _pol.sha256 == req["deployment"]["r13_policy_sha256"], "public-r13 policy %s != request deployment.r13_policy_sha256 %s" % (_pol.sha256[:8], req["deployment"]["r13_policy_sha256"][:8])
+sys.path.pop(0)
 g = Path("arda_quorum/generation.py"); s = g.read_text()
 s2, n = re.subn(r'^REVIEWED_REQUEST_SHA256 = "[^"]+"$', f'REVIEWED_REQUEST_SHA256 = "{sha}"', s, flags=re.M)
 assert n == 1, "generation.REVIEWED_REQUEST_SHA256 not found exactly once"; g.write_text(s2)
@@ -73,7 +89,7 @@ grep -q "^POLICY='$POLICY_SHA'" tools/github_review_config.py || { echo "github_
 BUILD_SRC=${G15_BUILD_SRC:-$REPO/build}; { [ -x build/hss-verify ] && [ -x build/test-hss-sign ]; } || cp -a "$BUILD_SRC" . 2>/dev/null || true
 T=$(python3 -B -m unittest discover -s tests -p 'test_pro*.py' 2>&1 | tail -1 || true); echo "provider/proposal tests: $T"
 G=$(python3 -B -m unittest discover -s tests -p 'test_github_review_config.py' 2>&1 | tail -1 || true); echo "github_review_config tests: $G"
-git add -A inputs/generation15-staging-request.json arda_quorum REVIEWED_SOURCE_FILES.json reviewed-runtime tools tests
+git add -A inputs/generation15-staging-request.json arda_quorum REVIEWED_SOURCE_FILES.json reviewed-runtime tools tests providers/public-r13 SHA256SUMS.json
 git -c user.name=Byron2306 -c user.email=132565250+Byron2306@users.noreply.github.com \
   commit -q -m "Gen15: rebind witnesses to staging request $SHA (generation 12->15)"
 C=$(git rev-parse HEAD); SM=$(sha256sum REVIEWED_SOURCE_FILES.json | cut -d' ' -f1)
