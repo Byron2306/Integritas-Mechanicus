@@ -18,6 +18,29 @@ Cutover now comes **before** admission: the gen15 preflight requires the cutover
 > verifier enrollment (P), gen12 boot deployment re-sign (S, gen12 release key, no CF leaf/Rekor), host install (R) and **one more
 > reboot**, after which step 0 uses ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/approved-pcrs.json (143d8818…). The
 > reseal then binds r13_policy a032e84c… and the new boot deployment sha (design §4). Nothing in it has been executed.
+
+> **D1(a) P1 / B2 / P2 executed 14 Dec 2026 20:11–20:20 SAST (Byron's explicit go for those three steps only):**
+> - **P1 done.** Backup: ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/backup-r13-enrollment-20261214T201137/r13-enrollment.OLD.json
+>   (sha 3272fcd1…, chmod 600; equals the value in deploy-secrets.json, checked). `wrangler secret put R13_ENROLLMENT --name arda-r13-verifier`
+>   piped from r13-enrollment.json (sha 3a53c7de…). Worker version 79969fbe (14 Nov) → 23505b0e-854e-4510-a7ac-bb366a907cfd (20:11:39 SAST). Only R13_ENROLLMENT changed.
+>   Rollback: the same command with the OLD file.
+> - **B2 done, spend-free, ACCEPTED.** Challenge: policy_sha256 a032e84c…, verifier SPKI pin 3fc3be4f…, verifier_id cloudflare-r13-v2.
+>   Quote probe (attest_cloud.capture without the collector, AK 0x81000130 = pin 56080ee4…): PASS on all 7 PCRs (PCR11 bc686839…),
+>   evidence sha 9a48580e…, capture file b2-quote-probe-20261214T201259.json in the out dir. No CF leaf, no Rekor, no signing.
+> - **Boot changed:** the host had rebooted at 20:06:46 SAST, so the probe ran on boot **a49974ea-43fc-4f62-86a5-08d525b53a63**, not d0f52269 (the old boot-bound
+>   artifacts are gone either way). g15-00-pcr-gate against the new approved-pcrs.json (143d8818…) gave PCR_GATE_PASS, 7/7 on this boot.
+> - **FINDING (action needed before X):** the Cloudflare edge answers **HTTP 403 (text/plain) to urllib's default "Python-urllib" User-Agent** on the verifier URL (curl UA gets a normal 401, a custom UA works).
+>   The unmodified attest_cloud.py, which g15_collect.py:420 runs, therefore fails at its first POST. My probe set a UA; the reviewed client was not changed.
+>   Needs a decision before X (see the report).
+> - **P2 done.** Branch arda/gen12-r13-rebaseline-pin off main dc91da4, one commit **899eaaee** (TEMPLATE_PIN ae01a888… → 1b21d24b…, nothing else), pushed (no force);
+>   **PR #37** https://github.com/Byron2306/arda-pq-witnesses/pull/37. Tests: test_gen12_release_authority 10 OK; test_prepare_gen12_link_retry has 1 failure that is identical on main.
+>   Worktree ~/arda-gen14-work/gen12-r13-rebaseline-20261214T2015. Offline: encode-template of r12b-request.json decodes to sha 1b21d24b… and passes template().
+> - **P3 (NOT run; needs Byron's go, after he merges PR #37).** The release variables live in the *environment* arda-release-authority (current: APPROVED_COMMIT c9d1339b…, ENABLED false, VALID_HOURS 720):
+>   `cd <checkout of merged main>`;
+>   `python3 -I -B tools/gen12_release_authority.py encode-template --request ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/r12b-request.json | gh secret set ARDA_GEN12_RELEASE_TEMPLATE_ZLIB_B64 --repo Byron2306/arda-pq-witnesses --env arda-release-authority`;
+>   `gh variable set ARDA_RELEASE_APPROVED_COMMIT --body <merge commit sha of PR #37> --repo Byron2306/arda-pq-witnesses --env arda-release-authority`;
+>   `gh variable set ARDA_RELEASE_ENABLED --body true --repo Byron2306/arda-pq-witnesses --env arda-release-authority`.
+>   Then S1 (workflow run + environment approval), then ARDA_RELEASE_ENABLED=false again.
 **Why:** X on boot 09a9bf12 aborted at capture (HTTP_400_PCR_POLICY_MISMATCH; no vote, no leaf, no Rekor). Byron rebooted into "Valinor TPM log-budget test"
 (rule: **every gen15 boot uses that entry** — PCR 8/9 depend on it). PCR 8/9 now match; **PCR 11 does not and a reboot cannot fix it** (see FINDINGS
 "PCR gate failure and PCR 11"): it is the chain of the single row of arda_measured_generation (now gen14 measured-0d7eb35c, digest 3ba2eecd…) + policy digest,
