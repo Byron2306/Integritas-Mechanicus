@@ -12,6 +12,12 @@ The qualification run (a) **PASSED** 13/13 (03113d3). CF leaf plan: **leaf 7 = e
 Cutover now comes **before** admission: the gen15 preflight requires the cutover receipt.
 
 ## REDO after reboot 14 Dec 2026 — new boot d0f52269-9db0-480e-b0ea-d093f8865262 (log-budget entry); written 14 Dec ~19:55 SAST
+
+> **PCR 11 decision D1(a) (14 Dec ~20:05 SAST):** re-baseline R13 PCR 11 to bc686839… (policy b3e9b811… → a032e84c…).
+> Design, pinned locations, ordered steps and tests: **gen15/PCR11-REBASELINE-DESIGN.md**. It must run **before** this REDO:
+> verifier enrollment (P), gen12 boot deployment re-sign (S, gen12 release key, no CF leaf/Rekor), host install (R) and **one more
+> reboot**, after which step 0 uses ~/arda-gen15-prep/out/pcr11-rebaseline-20261214-v3/approved-pcrs.json (143d8818…). The
+> reseal then binds r13_policy a032e84c… and the new boot deployment sha (design §4). Nothing in it has been executed.
 **Why:** X on boot 09a9bf12 aborted at capture (HTTP_400_PCR_POLICY_MISMATCH; no vote, no leaf, no Rekor). Byron rebooted into "Valinor TPM log-budget test"
 (rule: **every gen15 boot uses that entry** — PCR 8/9 depend on it). PCR 8/9 now match; **PCR 11 does not and a reboot cannot fix it** (see FINDINGS
 "PCR gate failure and PCR 11"): it is the chain of the single row of arda_measured_generation (now gen14 measured-0d7eb35c, digest 3ba2eecd…) + policy digest,
