@@ -21,12 +21,15 @@ POLICY_SHA=$(sha256sum < "$RO/policy.json" | cut -d' ' -f1)
 python3 -c 'import json,sys;g=json.load(open(sys.argv[1]));assert g["policy_file_sha256"]==sys.argv[2],"policy.json != github.json policy"' "$RO/github.json" "$POLICY_SHA"
 OUT=$RO/cf-live; [ -e "$OUT" ] && { echo "$OUT exists"; exit 1; }
 mkdir -p "$OUT"; cp "$RO/policy.json" "$OUT/policy.json"; chmod 644 "$OUT/policy.json"
+# An absolute --cf-config (e.g. the renewed epoch-2 CF config) is outside the worktree: mount it read-only (fix 14 Dec 2026).
+CF_IN=$CF_CFG; CF_MOUNT=""
+case "$CF_CFG" in /*) [ -f "$CF_CFG" ] || { echo "no cf config $CF_CFG"; exit 1; }; CF_MOUNT="--mount type=bind,src=$CF_CFG,dst=/cf-config.json,readonly"; CF_IN=/cf-config.json;; esac
 if [ $DOCKER = 1 ]; then
   chmod 777 "$OUT"
   docker run --rm --pull=never --network=none --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" \
-    --mount "type=bind,src=$WT,dst=/workspace,readonly" --mount "type=bind,src=$OUT,dst=/out" -w /workspace \
+    --mount "type=bind,src=$WT,dst=/workspace,readonly" --mount "type=bind,src=$OUT,dst=/out" $CF_MOUNT -w /workspace \
     --entrypoint python3 "$IMG" tools/prepare_cf_review.py --policy /out/policy.json --policy-sha256 "$POLICY_SHA" \
-    --cf-config "$CF_CFG" --cf-config-sha256 "$CF_SHA" --output-parent /out | tee "$OUT/prepare.log"
+    --cf-config "$CF_IN" --cf-config-sha256 "$CF_SHA" --output-parent /out | tee "$OUT/prepare.log"
 else
   ( cd "$WT" && python3 -B tools/prepare_cf_review.py --policy "$OUT/policy.json" --policy-sha256 "$POLICY_SHA" \
       --cf-config "$CF_CFG" --cf-config-sha256 "$CF_SHA" --output-parent "$OUT" ) | tee "$OUT/prepare.log"
