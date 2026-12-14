@@ -1,0 +1,32 @@
+TEST_CGROUP=/sys/fs/cgroup/foedus-gen15-qual id=13188745 private_generation=15
+BINARY_FSVERITY_MEASURED=PASS alg=1 size=32
+GEN15_OBJECT_LOAD=PASS (private maps)
+LSM_HOOKS_ATTACHED=YES (no gate: every exec on the host now also passes the gen15 object with private maps)
+PRIVATE_MODE=scoped_strict
+Q1_NON_ENROLLED_CGROUP_RC=0
+DIAG Q1_NON_ENROLLED_CGROUP arda_veto=no arda_reason=0 foedus_veto=no foedus_reason=0
+Q2_ARDA_ONLY_MEASURED_RC=0
+DIAG Q2_ARDA_ONLY_MEASURED arda_veto=no arda_reason=0 foedus_veto=no foedus_reason=0
+Q3_ARDA_ONLY_MEASURED_NO_VERITY_ROW_RC=0
+DIAG Q3_ARDA_ONLY_MEASURED_NO_VERITY_ROW arda_veto=no arda_reason=0 foedus_veto=no foedus_reason=0
+Q4_ARDA_ONLY_UNMEASURED_RC=101
+DIAG Q4_ARDA_ONLY_UNMEASURED arda_veto=YES arda_reason=5 foedus_veto=no foedus_reason=0
+Q5_FOEDUS_NO_PROJECTION_RC=101
+DIAG Q5_FOEDUS_NO_PROJECTION arda_veto=no arda_reason=5 foedus_veto=YES foedus_reason=1
+Q6_FOEDUS_NO_EXEC_TOOL_RC=101
+DIAG Q6_FOEDUS_NO_EXEC_TOOL arda_veto=no arda_reason=5 foedus_veto=YES foedus_reason=3
+Q7_FOEDUS_LAWFUL_EXEC_TOOL_RC=0
+DIAG Q7_FOEDUS_LAWFUL_EXEC_TOOL arda_veto=no arda_reason=5 foedus_veto=no foedus_reason=3
+Q8_FOEDUS_UNMEASURED_RC=101
+DIAG Q8_FOEDUS_UNMEASURED arda_veto=YES arda_reason=5 foedus_veto=no foedus_reason=3
+Q9_FOEDUS_NO_VERITY_ROW_RC=101
+DIAG Q9_FOEDUS_NO_VERITY_ROW arda_veto=YES arda_reason=9 foedus_veto=no foedus_reason=3
+Q10_FOEDUS_EXPIRED_RC=101
+DIAG Q10_FOEDUS_EXPIRED arda_veto=no arda_reason=9 foedus_veto=YES foedus_reason=4
+Q11_FOEDUS_WITHOUT_ARDA_SCOPE_RC=101
+DIAG Q11_FOEDUS_WITHOUT_ARDA_SCOPE arda_veto=no arda_reason=9 foedus_veto=YES foedus_reason=7
+Q12_FOEDUS_MALFORMED_ENROLMENT_RC=101
+DIAG Q12_FOEDUS_MALFORMED_ENROLMENT arda_veto=no arda_reason=9 foedus_veto=YES foedus_reason=6
+Q13_UNENROLLED_AGAIN_GEN14_RC=0
+DIAG Q13_UNENROLLED_AGAIN_GEN14 arda_veto=no arda_reason=9 foedus_veto=no foedus_reason=6
+FOEDUS_GEN15_QUALIFICATION=PASS
