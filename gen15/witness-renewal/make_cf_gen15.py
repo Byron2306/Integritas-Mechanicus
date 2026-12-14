@@ -2,7 +2,10 @@
 """Apply the gen15 Cloudflare witness change to a SCRATCH copy of the CF deploy repo
 (~/arda-pq-witnesses-cf-review-20261117, branch candidate/cloudflare-hss-v5-20261115):
 
-    python3 make_cf_gen15.py <copy> [--check]
+    python3 make_cf_gen15.py <copy> [--check] [--deploy-bundle]
+
+  --deploy-bundle: the copy is the DEPLOYED bundle (~/arda-cf-hss-v5.XXzqCEWF/arda-cf-hss-v5), which ships no tests or
+  test fixtures: release-fixtures.mjs is not edited and hss-renewal.test.mjs is not copied (runtime files identical).
 
   1. new cloudflare/hss-renewal.mjs + hss-renewal.test.mjs: POST /v1/renew-existing-cf, existing-key
      renewal of the enrolled HSS key under a fresh ceremony (one guarded leaf, explicit per-ceremony enable
@@ -42,9 +45,9 @@ FIXTURE_EDITS = {   # the stage fixture the release-config tests share (generati
 }
 
 
-def apply(root, check=False):
+def apply(root, check=False, bundle=False):
     root = Path(root); out = {}
-    for rel, edits in {**EDITS, **FIXTURE_EDITS}.items():
+    for rel, edits in ({**EDITS} if bundle else {**EDITS, **FIXTURE_EDITS}).items():
         t = (root / rel).read_text()
         for old, new, n in edits:
             c = t.count(old)
@@ -53,9 +56,11 @@ def apply(root, check=False):
         out[rel] = t
     if check: print('CF_CHECK_OK', len(out)); return
     for rel, t in out.items(): (root / rel).write_text(t)
-    for rel in NEW: shutil.copyfile(HERE / rel, root / rel)
-    print('CF_GEN15_APPLIED', len(out) + len(NEW), 'files')
+    for rel in NEW:
+        if bundle and rel.endswith('.test.mjs'): continue
+        shutil.copyfile(HERE / rel, root / rel)
+    print('CF_GEN15_APPLIED', len(out) + len([r for r in NEW if not (bundle and r.endswith('.test.mjs'))]), 'files' + (' (deploy bundle)' if bundle else ''))
 
 
 if __name__ == '__main__':
-    apply(sys.argv[1], check='--check' in sys.argv[2:])
+    apply(sys.argv[1], check='--check' in sys.argv[2:], bundle='--deploy-bundle' in sys.argv[2:])

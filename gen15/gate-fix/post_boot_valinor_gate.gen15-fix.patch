@@ -1,0 +1,144 @@
+--- a/usr/lib/arda/src/arda_os/kernel/valinor/scripts/post_boot_valinor_gate.py
++++ b/usr/lib/arda/src/arda_os/kernel/valinor/scripts/post_boot_valinor_gate.py
+@@ -350,6 +350,7 @@
+     *,
+     active_record: dict | None,
+     tool_paths: list[str],
++    ledger: dict | None = None,
+ ) -> dict:
+     if not active_record:
+         return {"ok": False, "reason": "active_record_missing"}
+@@ -360,6 +361,15 @@
+     current_cgroup_kernel_id = _current_cgroup_kernel_id()
+     if current_cgroup_kernel_id is None or current_cgroup_kernel_id <= 0:
+         return {"ok": False, "reason": "current_cgroup_kernel_id_unavailable"}
++    if ledger is not None:  # GEN15: record every row as it is written, for the finally: cleanup
++        ledger.update(
++            cgroup_kernel_id=int(current_cgroup_kernel_id),
++            generation=int(generation),
++            source_cgroup_kernel_id=payload.get("cgroup_kernel_id"),
++            cgroup_path=_read_cgroup_path(),
++            staged_paths=[],
++            active_generation_written=False,
++        )
+     projected_exec_entries = []
+     seen = set()
+     for path in tool_paths:
+@@ -373,11 +383,15 @@
+                 path=normalized,
+             )
+         )
++        if ledger is not None:
++            ledger["staged_paths"].append(normalized)
+         seen.add(normalized)
+     active_pointer = service._project_active_generation(  # noqa: SLF001
+         cgroup_kernel_id=int(current_cgroup_kernel_id),
+         generation=int(generation),
+     )
++    if ledger is not None:
++        ledger["active_generation_written"] = True  # a failed update creates no row (BPF map update is atomic)
+     return {
+         "ok": True,
+         "source_cgroup_kernel_id": payload.get("cgroup_kernel_id"),
+@@ -387,6 +401,65 @@
+         "projected_exec_count": len(projected_exec_entries),
+         "active_generation": active_pointer,
+     }
++
++
++POSTBOOT_UNIT_CGROUP = "arda-valinor-postboot.service"
++
++
++def _cleanup_current_cgroup_projection(service: OsEnforcementService, ledger: dict | None) -> dict:
++    """GEN15 gate-leak fix: remove the rows this run mirrored into its own per-start cgroup.
++
++    Order: active_generation first (the cgroup becomes unscoped, i.e. gen14 allow), then measured_exec rows.
++    Never touches the source (manifest) cgroup or a cgroup other than the postboot unit's own (unless
++    ARDA_POSTBOOT_CLEANUP_ANY_CGROUP=1). If the selector delete fails, measured rows are kept so the gate
++    cannot deny its own remaining execs; the result reports the leak.
++    """
++    if not ledger or not ledger.get("cgroup_kernel_id"):
++        return {"ok": True, "skipped": True, "reason": "nothing_mirrored"}
++    cgroup_kernel_id = int(ledger["cgroup_kernel_id"])
++    generation = int(ledger["generation"])
++    cgroup_path = str(ledger.get("cgroup_path") or "")
++    source = ledger.get("source_cgroup_kernel_id")
++    if source is not None and int(source) == cgroup_kernel_id:
++        return {"ok": True, "skipped": True, "reason": "current_cgroup_is_source_cgroup", "cgroup_kernel_id": cgroup_kernel_id}
++    any_cgroup = str(os.environ.get("ARDA_POSTBOOT_CLEANUP_ANY_CGROUP", "0")).strip().lower() in {"1", "true", "yes", "on"}
++    if not (cgroup_path.rstrip("/").endswith("/" + POSTBOOT_UNIT_CGROUP) or any_cgroup):
++        return {
++            "ok": False,
++            "skipped": True,
++            "reason": "not_postboot_unit_cgroup_rows_left",
++            "cgroup_kernel_id": cgroup_kernel_id,
++            "cgroup_path": cgroup_path,
++        }
++    result = {
++        "ok": True,
++        "cgroup_kernel_id": cgroup_kernel_id,
++        "generation": generation,
++        "active_generation_deleted": False,
++        "measured_exec_deleted": [],
++        "errors": [],
++    }
++    if ledger.get("active_generation_written"):
++        try:
++            service._delete_active_generation(cgroup_kernel_id)  # noqa: SLF001
++            result["active_generation_deleted"] = True
++        except Exception as error:
++            result["errors"].append(f"active_generation:{error}")
++            result["measured_exec_kept"] = "selector_delete_failed"
++            result["ok"] = False
++            return result
++    for path in reversed(list(ledger.get("staged_paths") or [])):
++        try:
++            service._delete_pinned_measured_exec(  # noqa: SLF001
++                cgroup_kernel_id=cgroup_kernel_id,
++                generation=generation,
++                path=path,
++            )
++            result["measured_exec_deleted"].append(path)
++        except Exception as error:
++            result["errors"].append(f"measured_exec:{path}:{error}")
++    result["ok"] = not result["errors"]
++    return result
+ 
+ 
+ def _post_to_verifier(
+@@ -934,6 +1007,8 @@
+                 "output": "automatic post-boot attestation not configured",
+                 "verifier_url": verifier_url or None,
+             }
++            current_cgroup_ledger: dict = {}
++            current_cgroup_cleanup = None
+             if bootstrap["ok"] and verifier_url and manifest_path is not None:
+                 attestation_context = {
+                     "harmonized_toolchain_paths": [],
+@@ -996,6 +1071,7 @@
+                         service,
+                         active_record=latest,
+                         tool_paths=harmonized_paths,
++                        ledger=current_cgroup_ledger,
+                     )
+                     attestation_context["current_cgroup_projection"] = current_cgroup_projection
+                     capture = service.capture_phase4_live_attestation(str(DEFAULT_ATTEST_DIR), nonce=nonce)
+@@ -1085,6 +1161,10 @@
+                         ),
+                         "verifier_url": verifier_url,
+                     }
++                finally:
++                    # GEN15 gate-leak fix: always remove this run's own-cgroup rows (finish or fail).
++                    current_cgroup_cleanup = _cleanup_current_cgroup_projection(service, current_cgroup_ledger)
++                    attestation_context["current_cgroup_cleanup"] = current_cgroup_cleanup
+ 
+             diagnostics = {
+                 "timestamp": datetime.now(timezone.utc).isoformat(),
+@@ -1102,6 +1182,7 @@
+                     "result": _compact_project_result(project_result),
+                 },
+                 "live_attestation": attestation_result,
++                "current_cgroup_cleanup": current_cgroup_cleanup,
+                 "strict_verifier": strict_verifier,
+                 "allow_local_fallback": allow_local_fallback,
+                 "promote_strict": promote_strict,

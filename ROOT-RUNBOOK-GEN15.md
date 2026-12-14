@@ -74,7 +74,7 @@ sudo python3 g15-10-clean-stale-generation-rows.py --apply --include-measured | 
 sudo python3 g15-10-clean-stale-generation-rows.py --count                           # stale 0; ring0_row_present true
 sudo /usr/sbin/bpftool map dump pinned /sys/fs/bpf/arda/active_generation_map | tee /tmp/g15-gen-before.txt
 ```
-The permanent fix is a release change to post_boot_valinor_gate.py (delete its mirrored rows in a finally block; FINDINGS F2).
+The permanent fix is section (F) (post_boot_valinor_gate.py removes its own mirrored rows in a finally: block; FINDINGS F2).
 Restart the timer after the window: `sudo systemctl start arda-valinor-postboot.timer`. A reboot also clears the maps, but then
 re-derive boot/scope; the leak refills in ~3.5 days.
 
@@ -85,10 +85,12 @@ review cf-gen15.patch first.** All three registrations and the finalize must fal
 1. B: review `gen15/witness-renewal/cf-gen15.patch` (route + release-config generation 15) and `cloudflare/hss-renewal.mjs`.
 2. B: new epoch-2 ceremony exactly as for epoch 1 (`tools/prepare_enrollment.py` in the reviewed witness tree; same image digest
    and identities, fresh nonce, 24 h). `CEREMONY_SHA256=$(sha256sum ceremony.json | cut -d' ' -f1)`.
-3. B (**provider state change**): scratch copy of the deployed CF bundle (~/arda-cf-hss-v5.XXzqCEWF/arda-cf-hss-v5), then
-   `python3 ~/arda-foedus-gen14-work/gen15/witness-renewal/make_cf_gen15.py <copy>`; set the worker's enrollment ceremony to the new
-   one and `ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL=$CEREMONY_SHA256`; deploy with wrangler (vars/secrets kept as in g14-65); check
-   `curl -fsS https://arda-pq-release-witness.dio-workflows.workers.dev/healthz`.
+3. B: write a variables file with ONLY the public values (allow-list enforced): ARDA_CF_CONFIG_JSON / ARDA_CF_CONFIG_SHA256
+   (the CF config carrying the new ceremony) and ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL=$CEREMONY_SHA256; then offline
+   `bash gen15/admission/g15-65-cf-deploy.sh <renewal-variables.json> --plan` (patched scratch copy of the deployed bundle with
+   make_cf_gen15.py --deploy-bundle, route + generation 15 checked, wrangler commands printed with value sizes only).
+   **[PROVIDER] (provider state change)** `bash gen15/admission/g15-65-cf-deploy.sh <renewal-variables.json> --provider-change-approved`
+   (wrangler deploy --dry-run, then deploy --keep-vars, then healthz).
 4. B (**provider state change**): GitHub — `gh variable set --repo Byron2306/arda-pq-witnesses` ARDA_ENROLLMENT_ENABLED=false,
    ARDA_EXISTING_KEY_RENEWAL_ENABLED=true, ARDA_APPROVED_RENEWAL_COMMIT=<reviewed candidate commit>,
    ARDA_APPROVED_RENEWAL_REF=refs/heads/candidate/cloudflare-hss-v5-20261115; dispatch `arda-pq-enroll.yml` on that branch with
@@ -158,11 +160,26 @@ cd ~/arda-foedus-gen14-work/gen15/admission
 python3 g15-40-make-request.py --manifest /var/lib/arda/projection/measured-<id>.json      # B: seals ~/arda-gen15-prep/out/g15-request.json
 SEALED=$(sha256sum ~/arda-gen15-prep/out/g15-request.json | cut -d' ' -f1)
 ```
-Witness rebind to generation 15 (**provider state change; scripts NOT WRITTEN yet**): port g14-60/61/62/65 with these
-substitutions — witness tree = make_witness_gen15.py output (witness-gen15.patch); `inputs/generation15-staging-request.json` =
-the sealed request; `arda_quorum/generation.py` REVIEWED_REQUEST_SHA256=$SEALED; REVIEWED_SOURCE_FILES.json regenerated; HF review
-Space rebuilt from that commit; CF worker = cf-gen15.patch build with ARDA_CF_ENROLLMENT_JSON = the epoch-2 policy and the gen15
-stage pin. Check `load_runtime` in a ready run before going on.
+Witness rebind to generation 15 (g14-60/61/62/64/65 equivalents; offline-tested by
+tests/gen15-admission/test_gen15_rebind_scripts.py). Steps marked **[PROVIDER]** change GitHub/HF/CF state (no leaf, no Rekor):
+```bash
+EP=~/arda-gen15-prep/out/epoch2/enrollment.json                                  # the epoch-2 policy from (W) 7
+bash g15-60-rebind-witnesses.sh ~/arda-gen15-prep/out/g15-request.json $EP          # Q1 B: local worktree + commit on a NEW
+#   branch arda/gen15-quorum-rebind-<stamp> off the deployed r2 lineage (52d11b9); make_witness_gen15 --provider-tree;
+#   inputs/generation15-staging-request.json; REVIEWED_REQUEST_SHA256=$SEALED; REVIEWED_SOURCE_FILES.json regenerated
+#   (27 files = 26 gen14 + the gen15 authority overlay, every hash == the request artifact); workflow ref re-pinned;
+#   writes github.json / hf.json / policy.json to ~/arda-gen15-prep/out/rebind-<stamp>/ and PRINTS the next commands.
+# Q2 [PROVIDER] exactly the lines g15-60 printed: git push -u origin <branch> (new branch; never main, never force);
+#   gh api environments/arda-pq-review/deployment-branch-policies (name=<branch>); gh variable set ARDA_ENROLLMENT_JSON,
+#   ARDA_GITHUB_CONFIG_JSON, ARDA_GITHUB_CONFIG_SHA256, ARDA_APPROVED_COMMIT_SHA.
+bash g15-61-prepare-hf-space.sh <worktree> <out>                                    # Q3 B: hf-space/{Dockerfile,README,overlay}
+python3 g15-64-hf-deploy.py <out> --check                                           # Q4 B: offline; prints the [PROVIDER] plan
+bash g15-62-prepare-cf.sh <worktree> <out> [--cf-config F --cf-config-sha256 H]     # Q5 B: docker --pull=never --network=none
+bash g15-65-cf-deploy.sh <out>/cf-live/<dir>/cf-review-variables.json --plan        # Q6 B: offline patched-bundle check
+# Q7 [PROVIDER] HF:  ~/GitHub/EdgeK-BEAST/.venv/bin/python g15-64-hf-deploy.py <out> --provider-change-approved --expect-hf-config-sha256 <hf.json sha>
+# Q8 [PROVIDER] CF:  bash g15-65-cf-deploy.sh <cf-review-variables.json> --provider-change-approved
+```
+Check `load_runtime` in a ready run before going on.
 ```bash
 python3 g15-41-make-context.py --request ~/arda-gen15-prep/out/g15-request.json \
   --permit-public-key ~/arda-gen15-prep/out/gen15-permit-public.pem --enrollment-sha256 $ENROLL_SHA       # B
@@ -210,9 +227,44 @@ sudo rm /sys/fs/bpf/arda/concordia_dig_work /sys/fs/bpf/arda/foedus_projection_m
 If admission already moved ring0 to 15, prog 32 alone still decides on the gen15 rows (same measured semantics). A reboot
 returns to the signed gen12 deployment (restore) as long as the profile was not switched.
 
-## Sophia (later, separate decision): gen15/SOPHIA-CGROUP-PLAN.md
-Dedicated cgroup arda-sophia.service; rows in order measured → verity → active_generation → projection → enrolment (the flip);
-needs (M) first and a production FOEDUS projector (none exists yet).
+## (F) Postboot gate leak fix — R, **NEEDS BYRON** (writes /usr/lib/arda; no spend, no provider)
+gen15/gate-fix: release/post_boot_valinor_gate.py = byte copy of the installed gate (1394541c…); post_boot_valinor_gate.py =
+patched (c320b2c6…); post_boot_valinor_gate.gen15-fix.patch = the diff; make_gate_fix.py --check reproduces both;
+test_gate_fix.py (10 OK). The gate records the rows it mirrors into its own cgroup and removes them in a finally: clause
+(active_generation first, then measured_exec); never the source cgroup, never a cgroup other than
+arda-valinor-postboot.service. Only the /usr/lib/arda/src copy is used by the unit (WorkingDirectory/PYTHONPATH); its service
+has a working _delete_active_generation. (The campaign-d release service forbids selector deletes; under it the fix keeps the
+measured rows and reports ok=false — no self-denial.)
+```bash
+G=/usr/lib/arda/src/arda_os/kernel/valinor/scripts/post_boot_valinor_gate.py; F=~byron/arda-foedus-gen14-work/gen15/gate-fix
+sha256sum $G $F/post_boot_valinor_gate.py          # 1394541c… (installed) / c320b2c6… (fix); stop if the first differs
+sudo cp -a $G $G.pre-gen15-fix-$(date +%Y%m%dT%H%M%S)
+sudo install -m 644 -o root -g root $F/post_boot_valinor_gate.py $G
+sudo python3 ~byron/arda-foedus-gen14-work/gen15/admission/g15-10-clean-stale-generation-rows.py --count        # before
+sudo systemctl start arda-valinor-postboot.service  # one run (or wait for the timer)
+sudo python3 -c "import json;print(json.load(open('/var/lib/arda/postboot/latest.json'))['current_cgroup_cleanup'])"   # ok: true
+sudo python3 ~byron/arda-foedus-gen14-work/gen15/admission/g15-10-clean-stale-generation-rows.py --count        # no new stale row
+```
+Rollback: `sudo install -m 644 -o root -g root $G.pre-gen15-fix-<stamp> $G`.
+
+## (S) Sophia — later, separate decision (gen15/SOPHIA-CGROUP-PLAN.md, gen15/foedus/README.md)
+Tool: gen15/foedus/sophia_foedus.py (offline-tested, 24 OK incl. the host decision model). Prerequisites: (C) cutover live,
+(M) done, (F) installed, Byron's decisions (unit/slice, exec set with fs-verity enabled, Sophia's manifest generation, the
+production FOEDUS authority key and who signs). **Never 3260 / 3303 / ring0 / system cgroups — the tool refuses them.**
+All steps are root, no spend, no provider; --apply changes live BPF maps (enrolment = the flip for that cgroup only).
+```bash
+S=~byron/arda-foedus-gen14-work/gen15/foedus; CG=/sys/fs/cgroup/arda.slice/arda-sophia.slice/arda-sophia.service
+python3 $S/test_sophia_foedus.py                                                        # S1 B: offline, 24 OK
+sudo python3 $S/sophia_foedus.py admit --dry-run --cgroup-path $CG --generation <G>   --exec-manifest <exec-manifest.json> --envelope <signed envelope for THIS start's cgroup id> --authority-pub <prod pub pem>   # S2 R: prints the exact writes
+sudo python3 $S/sophia_foedus.py admit --apply  --cgroup-path $CG --generation <G> --exec-manifest … --envelope … --authority-pub …   # S3 R: rows 1-5, receipt in /var/lib/arda/foedus/sophia/receipts
+sudo python3 $S/sophia_foedus.py project --apply --cgroup-path $CG --generation <G> --envelope <fresh> --authority-pub …   # S4 R: refresh before expiry (≤1 h TTL)
+sudo python3 $S/sophia_foedus.py project --apply --pre-flip --cgroup-path $CG --generation 15 --envelope … --authority-pub …   # S5 R: project gen15 BEFORE a flip
+sudo python3 $S/sophia_foedus.py flip --apply --cgroup-path $CG --receipt <admit receipt> --generation 15 --exec-manifest … --envelope … --authority-pub …   # S6 R
+sudo python3 $S/sophia_foedus.py retire --apply --receipt /var/lib/arda/foedus/sophia/receipts/sophia-<cg>-g<G>.json   # S7 R: reverse order
+sudo python3 $S/sophia_foedus.py recover --apply                                       # S8 R: only after a crash mid-projection
+```
+Per start the cgroup id changes: the unit would run admit as ExecStartPre=+ and retire as ExecStopPost=+ (design only; the
+unit is not written).
 
 ## Risks
 1. Kernel verifier passed in the qualification run (a); libbpf pin-reuse compatibility is first exercised by `cutover`.
@@ -223,4 +275,6 @@ needs (M) first and a production FOEDUS projector (none exists yet).
 5. Enrolment is powerful: a malformed row or a missing/expired projection denies every exec in that cgroup.
 6. The postboot leak refills active_generation_map until the gate is fixed; keep the timer stopped during the window or re-run (M).
 7. arda-valinor-os-grade fails on a PCR11 baseline mismatch (cause NOT VERIFIED); unrelated to gen15 but keeps the verdict red.
-8. The gen15 witness rebind scripts are not written; the CF renewal route is new, unreviewed code that spends a leaf.
+8. The CF renewal route is new, unreviewed code that spends a leaf. The rebind scripts (Q) are offline-tested only; their
+   provider steps have never run.
+9. The Sophia projector is offline-tested only (dry-run + host model); its bpftool backend has never touched a live map.

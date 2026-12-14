@@ -1,7 +1,7 @@
 diff -ruN base/arda_quorum/generation.py wit/arda_quorum/generation.py
 --- base/arda_quorum/generation.py	1970-01-01 02:00:00.000000000 +0200
-+++ wit/arda_quorum/generation.py	2026-12-14 16:02:31.481692251 +0200
-@@ -0,0 +1,14 @@
++++ wit/arda_quorum/generation.py	2026-12-14 16:51:43.005728224 +0200
+@@ -0,0 +1,17 @@
 +"""Generation profile for the gen15 FOEDUS admission runtime (derived from gen14 by
 +gen15/admission/witness-gen15/make_witness_gen15.py). The only place generation literals live."""
 +TARGET = 15
@@ -16,9 +16,12 @@ diff -ruN base/arda_quorum/generation.py wit/arda_quorum/generation.py
 +CUTOVER_RECEIPT = "/run/arda/foedus-gen15-cutover.json"
 +CUTOVER_SCHEMA = "arda.foedus.gen15_cutover.v1"
 +GEN15_LINK_PINS = ("foedus_gen15_bprm_link", "foedus_gen15_file_open_link")
++# Reviewed Python source closure (REVIEWED_SOURCE_FILES.json): the 26 gen14 reviewed-runtime files plus the gen15
++# authority overlay (release_directory/arda_os/backend/services/arda_bpf_authority.py).
++SOURCE_FILES = 27
 diff -ruN base/arda_quorum/proposal.py wit/arda_quorum/proposal.py
---- base/arda_quorum/proposal.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/arda_quorum/proposal.py	2026-12-14 16:02:31.481692251 +0200
+--- base/arda_quorum/proposal.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/arda_quorum/proposal.py	2026-12-14 16:51:43.005728224 +0200
 @@ -1,8 +1,9 @@
 -"""Bind unsigned review proposals to the reviewed generation-14 checkpoint."""
 +"""Bind unsigned review proposals to the reviewed generation checkpoint (arda_quorum.generation)."""
@@ -58,8 +61,8 @@ diff -ruN base/arda_quorum/proposal.py wit/arda_quorum/proposal.py
          staging_request_sha256=sha(raw),machine_id_sha256=d['subject_machine_id_sha256'],boot_id=request['boot_id'])
  
 diff -ruN base/arda_quorum/provider_runtime.py wit/arda_quorum/provider_runtime.py
---- base/arda_quorum/provider_runtime.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/arda_quorum/provider_runtime.py	2026-12-14 16:02:31.481692251 +0200
+--- base/arda_quorum/provider_runtime.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/arda_quorum/provider_runtime.py	2026-12-14 16:51:43.005728224 +0200
 @@ -1,4 +1,5 @@
  """Load operator-pinned public configuration and provider-held runtime secrets."""
 +from . import generation as GEN
@@ -75,9 +78,29 @@ diff -ruN base/arda_quorum/provider_runtime.py wit/arda_quorum/provider_runtime.
          stage_request_sha256=config['stage_request_sha256'],verifier_pem=(public/'verifier-public.pem').read_bytes(),
          ak_pem=(public/'ak-public.pem').read_bytes(),approved_pcrs=strict_load((public/'approved-pcrs.json').read_bytes()),
          private_key_der=private,source_root=root,source_manifest_bytes=(root/'REVIEWED_SOURCE_FILES.json').read_bytes(),
+diff -ruN base/arda_quorum/provider_witness.py wit/arda_quorum/provider_witness.py
+--- base/arda_quorum/provider_witness.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/arda_quorum/provider_witness.py	2026-12-14 16:51:43.005728224 +0200
+@@ -11,6 +11,7 @@
+ from .crypto import validate_key
+ from .quorum import canonical,strict_load,sha,need,enrollment,proposal_check,DOMAIN,PROFILES,hex64
+ from .proposal import validate_request
++from . import generation as GEN
+ from .r13_bridge import PinnedR13
+ 
+ REQUEST_FIELDS={'schema','proposal','capture'}
+@@ -61,7 +62,7 @@
+         need(not self.source_root.is_symlink() and self.source_root.is_dir(),'provider_source_root')
+         need(self.sources.keys()=={'schema','request_sha256','files','boundary'} and self.sources['schema']=='arda.pq.reviewed_source_closure.v1'
+              and self.sources['request_sha256']==stage_request_sha256,'provider_source_manifest_binding')
+-        need(type(self.sources['files']) is list and len(self.sources['files'])==26,'provider_source_count')
++        need(type(self.sources['files']) is list and len(self.sources['files'])==GEN.SOURCE_FILES,'provider_source_count')
+         self.artifacts=dict(d['artifacts'])
+         if provider=='github':self.check_sources()
+         self.signer=OpenSSLSigner(self.witness['algorithm'],private_key_der)
 diff -ruN base/tests/provider_fixtures.py wit/tests/provider_fixtures.py
---- base/tests/provider_fixtures.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/tests/provider_fixtures.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/provider_fixtures.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/provider_fixtures.py	2026-12-14 16:51:43.005728224 +0200
 @@ -12,7 +12,7 @@
      def start(cls):
          pq.QuorumTests.setUpClass();att.R13BridgeTests.setUpClass()
@@ -88,8 +111,8 @@ diff -ruN base/tests/provider_fixtures.py wit/tests/provider_fixtures.py
              if k in ('verifier_spki_sha256','ak_spki_sha256','policy_sha256'):d['r13_'+k]=v
          cls.stage_bytes=q.canonical(stage);cls.stage_pin=q.sha(cls.stage_bytes)
 diff -ruN base/tests/test_canary_admission.py wit/tests/test_canary_admission.py
---- base/tests/test_canary_admission.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tests/test_canary_admission.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_canary_admission.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_canary_admission.py	2026-12-14 16:51:43.005728224 +0200
 @@ -195,7 +195,7 @@
                                    'revalidate_paths', 'evidence_sha256'})
  
@@ -100,8 +123,8 @@ diff -ruN base/tests/test_canary_admission.py wit/tests/test_canary_admission.py
          over = {}
          for e in entries:
 diff -ruN base/tests/test_gen14_host_package.py wit/tests/test_gen14_host_package.py
---- base/tests/test_gen14_host_package.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tests/test_gen14_host_package.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_gen14_host_package.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_gen14_host_package.py	2026-12-14 16:51:43.005728224 +0200
 @@ -27,7 +27,7 @@
          self.member.write_bytes(b"MARK = 1\n")
          self.member.chmod(0o600)
@@ -112,8 +135,8 @@ diff -ruN base/tests/test_gen14_host_package.py wit/tests/test_gen14_host_packag
          self.refresh()
  
 diff -ruN base/tests/test_gen14_host_preflight.py wit/tests/test_gen14_host_preflight.py
---- base/tests/test_gen14_host_preflight.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tests/test_gen14_host_preflight.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_gen14_host_preflight.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_gen14_host_preflight.py	2026-12-14 16:51:43.005728224 +0200
 @@ -25,9 +25,10 @@
                                   minimum_map_capacity=8192, minimum_free_rows=256, **r13)
          self.expected = dict(boot_id=self.boot, machine_id_sha256="2" * 64)
@@ -139,8 +162,8 @@ diff -ruN base/tests/test_gen14_host_preflight.py wit/tests/test_gen14_host_pref
      def verify(self):
          return host.checkpoint(self.trusted, self.expected, self.plan, self.target,
 diff -ruN base/tests/test_gen14_permit_authority.py wit/tests/test_gen14_permit_authority.py
---- base/tests/test_gen14_permit_authority.py	2026-12-07 00:39:03.000000000 +0200
-+++ wit/tests/test_gen14_permit_authority.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_gen14_permit_authority.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_gen14_permit_authority.py	2026-12-14 16:51:43.005728224 +0200
 @@ -13,7 +13,7 @@
  ROOT = Path(__file__).resolve().parents[1]
  CTX, CERT, BUNDLE = "a" * 64, "b" * 64, "c" * 64
@@ -169,8 +192,8 @@ diff -ruN base/tests/test_gen14_permit_authority.py wit/tests/test_gen14_permit_
          with self.assertRaisesRegex(ValueError, "plan_fields"):
              self.issue(plan=dict(PLAN, extra=1))
 diff -ruN base/tests/test_manifest_dag.py wit/tests/test_manifest_dag.py
---- base/tests/test_manifest_dag.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tests/test_manifest_dag.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_manifest_dag.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_manifest_dag.py	2026-12-14 16:51:43.005728224 +0200
 @@ -14,7 +14,7 @@
  from arda_quorum import proposal  # noqa: E402
  from arda_quorum.quorum import canonical, sha  # noqa: E402
@@ -190,8 +213,8 @@ diff -ruN base/tests/test_manifest_dag.py wit/tests/test_manifest_dag.py
              md.bindings_v2(self.artifacts, flat_root='0' * 64)
  
 diff -ruN base/tests/test_production_admission.py wit/tests/test_production_admission.py
---- base/tests/test_production_admission.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tests/test_production_admission.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_production_admission.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_production_admission.py	2026-12-14 16:51:43.005728224 +0200
 @@ -34,7 +34,7 @@
          cls.r13 = test_r13_bridge.R13BridgeTests
          cls.r13.setUpClass(boot_id="4a52cc20-d85c-486c-8e5c-6a27ac78eb1f")
@@ -238,8 +261,8 @@ diff -ruN base/tests/test_production_admission.py wit/tests/test_production_admi
                          if op["kind"] == "production_admission_evidence")
          self.assertEqual(evidence["details"]["canary_admission"]["verdict"], "ADMIT")
 diff -ruN base/tests/test_proposal.py wit/tests/test_proposal.py
---- base/tests/test_proposal.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/tests/test_proposal.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_proposal.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_proposal.py	2026-12-14 16:51:43.005728224 +0200
 @@ -8,19 +8,19 @@
  ROOT=Path(__file__).resolve().parents[1]
  
@@ -266,8 +289,8 @@ diff -ruN base/tests/test_proposal.py wit/tests/test_proposal.py
          with self.assertRaises(ValueError):p.validate_request(raw,hashlib.sha256(raw).hexdigest())
      def test_draft_without_enrollment_or_evidence_cannot_be_signed_as_ready(self):
 diff -ruN base/tests/test_provider_runtime.py wit/tests/test_provider_runtime.py
---- base/tests/test_provider_runtime.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/tests/test_provider_runtime.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_provider_runtime.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_provider_runtime.py	2026-12-14 16:51:43.005728224 +0200
 @@ -15,7 +15,7 @@
      def tearDownClass(cls):F.stop()
      def setup_runtime(self,provider):
@@ -278,8 +301,8 @@ diff -ruN base/tests/test_provider_runtime.py wit/tests/test_provider_runtime.py
          (public/'verifier-public.pem').write_bytes(att.R13BridgeTests.public)
          (public/'ak-public.pem').write_bytes(att.R13BridgeTests.ak_public)
 diff -ruN base/tests/test_provider_witness.py wit/tests/test_provider_witness.py
---- base/tests/test_provider_witness.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/tests/test_provider_witness.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_provider_witness.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_provider_witness.py	2026-12-14 16:51:43.005728224 +0200
 @@ -43,7 +43,7 @@
      def test_every_staging_binding_is_enforced(self):
          witness=self.witness('hf')
@@ -290,8 +313,8 @@ diff -ruN base/tests/test_provider_witness.py wit/tests/test_provider_witness.py
      def test_missing_or_fake_attestation_refused(self):
          witness=self.witness('hf')
 diff -ruN base/tests/test_shadow_admission.py wit/tests/test_shadow_admission.py
---- base/tests/test_shadow_admission.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tests/test_shadow_admission.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tests/test_shadow_admission.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tests/test_shadow_admission.py	2026-12-14 16:51:43.005728224 +0200
 @@ -183,7 +183,7 @@
          root = self.fixture.root
          boot = root / "boot_id"
@@ -302,8 +325,8 @@ diff -ruN base/tests/test_shadow_admission.py wit/tests/test_shadow_admission.py
          for name in ("plan", "certificate", "capture", "permit", "enrollment",
                       "release-public-key", "shadow-public-key", "r13-verifier-public-key", "r13-ak-public-key",
 diff -ruN base/tools/build_gen14_host_package.py wit/tools/build_gen14_host_package.py
---- base/tools/build_gen14_host_package.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tools/build_gen14_host_package.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/build_gen14_host_package.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/build_gen14_host_package.py	2026-12-14 16:51:43.005728224 +0200
 @@ -14,7 +14,7 @@
  
  ROOT = Path(__file__).resolve().parents[1]
@@ -336,8 +359,8 @@ diff -ruN base/tools/build_gen14_host_package.py wit/tools/build_gen14_host_pack
              [sys.executable, "-I", "-S", "-B", str(work / boot.LAUNCHER.name),
               "smoke", str(work / "payload"), "--pin", pin],
 diff -ruN base/tools/finalize_enrollment.py wit/tools/finalize_enrollment.py
---- base/tools/finalize_enrollment.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/tools/finalize_enrollment.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/finalize_enrollment.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/finalize_enrollment.py	2026-12-14 16:51:43.005728224 +0200
 @@ -11,6 +11,7 @@
  from arda_quorum.crypto import Backends
  from arda_quorum.quorum import canonical,strict_load,sha,hex64,need
@@ -356,8 +379,8 @@ diff -ruN base/tools/finalize_enrollment.py wit/tools/finalize_enrollment.py
          need(strict_load(source)['request_sha256']==stage_pin,'source_manifest_stage_binding')
          policy=canonical(result['policy']);files={'enrollment.json':policy,'enrollment-result.json':canonical(result)}
 diff -ruN base/tools/gen14_host_activation.py wit/tools/gen14_host_activation.py
---- base/tools/gen14_host_activation.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tools/gen14_host_activation.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/gen14_host_activation.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/gen14_host_activation.py	2026-12-14 16:51:43.005728224 +0200
 @@ -18,7 +18,7 @@
  
  
@@ -368,8 +391,8 @@ diff -ruN base/tools/gen14_host_activation.py wit/tools/gen14_host_activation.py
  
  INPUTS = {
 diff -ruN base/tools/gen14_host_bootstrap.py wit/tools/gen14_host_bootstrap.py
---- base/tools/gen14_host_bootstrap.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tools/gen14_host_bootstrap.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/gen14_host_bootstrap.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/gen14_host_bootstrap.py	2026-12-14 16:51:43.005728224 +0200
 @@ -14,11 +14,11 @@
  import sysconfig
  
@@ -416,8 +439,8 @@ diff -ruN base/tools/gen14_host_bootstrap.py wit/tools/gen14_host_bootstrap.py
              return 1
          print(json.dumps(dict(status="REFUSE", reason=str(exc), **CLOSED), sort_keys=True))
 diff -ruN base/tools/gen14_host_preflight.py wit/tools/gen14_host_preflight.py
---- base/tools/gen14_host_preflight.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tools/gen14_host_preflight.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/gen14_host_preflight.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/gen14_host_preflight.py	2026-12-14 16:51:43.005728224 +0200
 @@ -1,4 +1,4 @@
 -"""Read-only host checkpoint for a future measured Gen14 entry point.
 +"""Read-only host checkpoint for the measured Gen15 (FOEDUS) entry point.
@@ -532,8 +555,8 @@ diff -ruN base/tools/gen14_host_preflight.py wit/tools/gen14_host_preflight.py
               "host_boot_or_scope_changed_during_read")
          return live
 diff -ruN base/tools/gen14_inbox.py wit/tools/gen14_inbox.py
---- base/tools/gen14_inbox.py	2026-12-07 00:39:03.000000000 +0200
-+++ wit/tools/gen14_inbox.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/gen14_inbox.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/gen14_inbox.py	2026-12-14 16:51:43.005728224 +0200
 @@ -30,7 +30,7 @@
  KINDS = {
      "review": ("arda-review-inbox/", "request.json", "arda.github.review_inbox.v1"),
@@ -544,8 +567,8 @@ diff -ruN base/tools/gen14_inbox.py wit/tools/gen14_inbox.py
  PERMIT_FIELDS = {"certificate_sha256", "rekor_bundle_sha256", "permit_id", "not_after"}
  
 diff -ruN base/tools/gen14_permit_authority.py wit/tools/gen14_permit_authority.py
---- base/tools/gen14_permit_authority.py	2026-12-07 00:39:03.000000000 +0200
-+++ wit/tools/gen14_permit_authority.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/gen14_permit_authority.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/gen14_permit_authority.py	2026-12-14 16:51:43.005728224 +0200
 @@ -28,6 +28,9 @@
  import os
  from pathlib import Path
@@ -599,8 +622,8 @@ diff -ruN base/tools/gen14_permit_authority.py wit/tools/gen14_permit_authority.
  
  
 diff -ruN base/tools/inspect_r13_configuration.py wit/tools/inspect_r13_configuration.py
---- base/tools/inspect_r13_configuration.py	2026-12-06 22:56:05.000000000 +0200
-+++ wit/tools/inspect_r13_configuration.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/inspect_r13_configuration.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/inspect_r13_configuration.py	2026-12-14 16:51:43.005728224 +0200
 @@ -27,7 +27,7 @@
  def main():
      parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--state-dir',type=Path,default=Path.home()/'.local/state/arda-r13-cloudflare')
@@ -611,8 +634,8 @@ diff -ruN base/tools/inspect_r13_configuration.py wit/tools/inspect_r13_configur
      expected=dict(verifier_spki_sha256=deployment['r13_verifier_spki_sha256'],policy_sha256=deployment['r13_policy_sha256'],
          ak_spki_sha256=deployment['r13_ak_spki_sha256'],node_id=deployment['r13_subject_node_id'])
 diff -ruN base/tools/postboot_r13.py wit/tools/postboot_r13.py
---- base/tools/postboot_r13.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tools/postboot_r13.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/postboot_r13.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/postboot_r13.py	2026-12-14 16:51:43.005728224 +0200
 @@ -141,7 +141,7 @@
  
  def main(argv=None):
@@ -623,8 +646,8 @@ diff -ruN base/tools/postboot_r13.py wit/tools/postboot_r13.py
          parser.add_argument("--" + name, type=Path, required=True)
      modes = parser.add_mutually_exclusive_group(required=True)
 diff -ruN base/tools/production_admission.py wit/tools/production_admission.py
---- base/tools/production_admission.py	2026-12-06 23:01:18.000000000 +0200
-+++ wit/tools/production_admission.py	2026-12-14 16:02:31.481692251 +0200
+--- base/tools/production_admission.py	2026-12-07 00:18:41.000000000 +0200
++++ wit/tools/production_admission.py	2026-12-14 16:51:43.005728224 +0200
 @@ -1,4 +1,5 @@
 -"""Gen12-to-Gen14 admission candidate. No CLI, signing, or live configuration."""
 +"""Gen12-to-Gen15 admission candidate (profile: arda_quorum.generation). No CLI, signing, or live configuration."""

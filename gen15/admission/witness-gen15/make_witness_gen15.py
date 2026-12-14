@@ -1,7 +1,14 @@
 #!/usr/bin/python3
 """Derive the gen15 FOEDUS admission runtime from the gen14 witness/admission code.
 
-    python3 make_witness_gen15.py <copy-of-arda-pq-witnesses> [--check]
+    python3 make_witness_gen15.py <copy-of-arda-pq-witnesses> [--check] [--provider-tree]
+
+--provider-tree: the copy is the DEPLOYED provider lineage (the gen14 rebind branch
+arda/gen14-quorum-rebind-20261207T011753-r2, which g15-60 branches from). That branch has no host
+admission tools, and its proposal.py / test_proposal.py carry the gen14 rebind pins (request 6d05c168…,
+its manifest digest) instead of the reviewed tree's. In this mode those two pins are normalised in
+memory before the exact-count edits, and files absent from the tree are skipped (listed); the
+provider-critical files must exist.
 
 Edits ONLY the given directory, which must be a scratch copy (git archive / worktree), never
 Byron's checkout. Every substitution is an exact string with an exact expected match count;
@@ -26,8 +33,25 @@ What changes (gen14 -> gen15):
   * the Cloudflare stage pin (cloudflare/release-config.mjs expected.generation===14) lives in the
     CF deploy repo and is changed by gen15/witness-renewal/cf-gen15.patch, not here.
 """
-import sys
+import re, sys
 from pathlib import Path
+
+PROVIDER_INPUT_FILES = ('tools/prepare_cf_review.py', 'tests/test_r13_bridge.py', 'tests/test_cf_review_prepare.py')
+PROVIDER_REQUIRED = ('arda_quorum/proposal.py', 'arda_quorum/provider_runtime.py', 'tests/test_proposal.py',
+                     'tests/provider_fixtures.py', 'tests/test_provider_runtime.py')
+REVIEWED_PIN = "REVIEWED_REQUEST_SHA256='2965b8eae264b3026d8c35c0af980187b3dbb98e1a39835aaf4b166ba3360c3f'"
+REVIEWED_DIGEST = "sha256:381d6ac72a53bf04de639c7d73e75fb11760c94f922b955b63d5ec3ea54924e0"
+
+
+def _load(root, rel, provider):
+    t = (root / rel).read_text()
+    if provider and rel == 'arda_quorum/proposal.py':
+        t, n = re.subn(r"^REVIEWED_REQUEST_SHA256='[0-9a-f]{64}'$", REVIEWED_PIN, t, flags=re.M)
+        if n != 1: raise SystemExit('provider tree: REVIEWED_REQUEST_SHA256 pin not found exactly once')
+    if provider and rel == 'tests/test_proposal.py':
+        t, n = re.subn(r"(result\['manifest_digest'\],')sha256:[0-9a-f]{64}('\))", lambda m: m.group(1) + REVIEWED_DIGEST + m.group(2), t)
+        if n != 1: raise SystemExit('provider tree: test_proposal manifest digest pin not found exactly once')
+    return t
 
 GENERATION_PY = '''"""Generation profile for the gen15 FOEDUS admission runtime (derived from gen14 by
 gen15/admission/witness-gen15/make_witness_gen15.py). The only place generation literals live."""
@@ -43,9 +67,16 @@ TARGET_OBJECT_SHA256 = "ca9aac7a64092d7555a4ca40d09df798b2c1824d463af14c8290fe44
 CUTOVER_RECEIPT = "/run/arda/foedus-gen15-cutover.json"
 CUTOVER_SCHEMA = "arda.foedus.gen15_cutover.v1"
 GEN15_LINK_PINS = ("foedus_gen15_bprm_link", "foedus_gen15_file_open_link")
+# Reviewed Python source closure (REVIEWED_SOURCE_FILES.json): the 26 gen14 reviewed-runtime files plus the gen15
+# authority overlay (release_directory/arda_os/backend/services/arda_bpf_authority.py).
+SOURCE_FILES = 27
 '''
 
 EDITS = {
+ 'arda_quorum/provider_witness.py': [
+  ('from .proposal import validate_request\n', 'from .proposal import validate_request\nfrom . import generation as GEN\n', 1),
+  ("len(self.sources['files'])==26,'provider_source_count'", "len(self.sources['files'])==GEN.SOURCE_FILES,'provider_source_count'", 1),
+ ],
  'arda_quorum/proposal.py': [
   ('"""Bind unsigned review proposals to the reviewed generation-14 checkpoint."""\nimport secrets\n',
    '"""Bind unsigned review proposals to the reviewed generation checkpoint (arda_quorum.generation)."""\nimport secrets\nfrom . import generation as GEN\n', 1),
@@ -201,13 +232,46 @@ IMPORT_AFTER = {  # module -> (anchor line, import line) for files that read GEN
 }
 
 
-def apply(root, check=False):
-    root = Path(root); out = {}
+OVERLAY_REL = 'reviewed-runtime/backend/services/arda_bpf_authority.py'
+OVERLAY_ART = '/arda_os/backend/services/arda_bpf_authority.py'
+
+
+def regenerate_sources(root, request_raw, overlay, strict=True):
+    """Regenerate REVIEWED_SOURCE_FILES.json of a patched tree for a gen15 staging request: copy the gen15 authority
+    overlay into reviewed-runtime/, (re)add its entry bound to <release_directory>/arda_os/backend/services/
+    arda_bpf_authority.py, set request_sha256. strict=True (the deployed provider lineage, g15-60) also requires
+    every entry's file hash == recorded hash == the request's artifact hash. Returns (canonical bytes, mismatches)."""
+    import hashlib, json, shutil
+    H = lambda b: hashlib.sha256(b).hexdigest()
+    canon = lambda o: json.dumps(o, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode()
+    root = Path(root); req = json.loads(request_raw); arts = dict(req['deployment']['artifacts'])
+    src = json.loads((root / 'REVIEWED_SOURCE_FILES.json').read_bytes())
+    dst = root / OVERLAY_REL; dst.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(overlay, dst)
+    files = [e for e in src['files'] if e['path'] != OVERLAY_REL]
+    files.append(dict(artifact_path=req['release_directory'] + OVERLAY_ART, path=OVERLAY_REL, sha256=H(dst.read_bytes())))
+    bad = [e['path'] for e in files if not (H((root / e['path']).read_bytes()) == e['sha256'] == arts.get(e['artifact_path']))]
+    if strict and bad:
+        raise SystemExit('reviewed-runtime hash mismatch vs the request: %s' % bad)
+    if len(files) != 27:
+        raise SystemExit(f'source closure has {len(files)} files, generation.SOURCE_FILES is 27')
+    src['files'] = files; src['request_sha256'] = H(request_raw)
+    raw = canon(src); (root / 'REVIEWED_SOURCE_FILES.json').write_bytes(raw)
+    return raw, bad
+
+
+def apply(root, check=False, provider=False):
+    root = Path(root); out = {}; skipped = []
+    if provider:
+        miss = [r for r in PROVIDER_REQUIRED if not (root / r).exists()]
+        if miss: raise SystemExit(f'provider tree missing {miss}')
+    def absent(rel):
+        if (root / rel).exists(): return False
+        if provider: skipped.append(rel); return True
+        raise SystemExit(f'missing {rel}')
     for rel, edits in EDITS.items():
         p = root / rel
-        if not p.exists():
-            raise SystemExit(f'missing {rel}')
-        text = p.read_text()
+        if absent(rel): continue
+        text = _load(root, rel, provider)
         for old, new, count in edits:
             n = text.count(old)
             if (count is None and n < 1) or (count is not None and n != count):
@@ -216,7 +280,8 @@ def apply(root, check=False):
         out[rel] = text
     for rel, edits in TEST_EDITS.items():
         p = root / rel
-        text = p.read_text()
+        if absent(rel): continue
+        text = _load(root, rel, provider)
         for old, new, count in edits:
             n = text.count(old)
             if (count is None and n < 1) or (count is not None and n != count):
@@ -224,16 +289,21 @@ def apply(root, check=False):
             text = text.replace(old, new)
         out[rel] = text
     for rel in INPUT_FILES:
-        t = out.get(rel) or (root / rel).read_text()
+        if rel not in out and absent(rel): continue
+        t = out.get(rel) or _load(root, rel, provider)
         if INPUT_RENAME[0] not in t:
             raise SystemExit(f'{rel}: no {INPUT_RENAME[0]} reference')
         out[rel] = t.replace(*INPUT_RENAME)
     for rel in RENAME_ALL:
-        t = out.get(rel) or (root / rel).read_text()
+        if rel not in out and absent(rel): continue
+        t = out.get(rel) or _load(root, rel, provider)
         for old, new in PERMIT_RENAMES:
             t = t.replace(old, new)
         out[rel] = t
     for rel, (anchor, line) in IMPORT_AFTER.items():
+        if rel not in out:
+            if absent(rel): continue
+            out[rel] = _load(root, rel, provider)
         t = out[rel]
         if anchor is None:  # after the module docstring / first import block
             i = t.index('\nimport ') + 1 if '\nimport ' in t else 0
@@ -249,6 +319,13 @@ def apply(root, check=False):
         if 'generation as GEN' in t or 'GEN.' not in t.replace('ARDA/GEN1', ''):
             continue
         raise SystemExit(f'{rel}: uses GEN but has no import')
+    if provider:  # provider-lineage files that read the staging input by its gen14 name
+        for rel in PROVIDER_INPUT_FILES:
+            if (root / rel).exists():
+                tt = out.get(rel) or _load(root, rel, provider)
+                if INPUT_RENAME[0] in tt: out[rel] = tt.replace(*INPUT_RENAME)
+    if skipped:
+        print('PROVIDER_TREE_SKIPPED', len(sorted(set(skipped))), ' '.join(sorted(set(skipped))))
     if check:
         print('CHECK_OK', len(out), 'files'); return
     (root / 'arda_quorum/generation.py').write_text(GENERATION_PY)
@@ -258,4 +335,4 @@ def apply(root, check=False):
 
 
 if __name__ == '__main__':
-    apply(sys.argv[1], check='--check' in sys.argv[2:])
+    apply(sys.argv[1], check='--check' in sys.argv[2:], provider='--provider-tree' in sys.argv[2:])

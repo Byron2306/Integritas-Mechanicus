@@ -95,6 +95,9 @@ def cmd_selftest(a):
          f"sha={c.sha(raw)[:16]} manifest={b['manifest_id']} artifacts={len(json.loads(raw)['deployment']['artifacts'])}")
     (td / 'g15-request.REHEARSAL.json').write_bytes(raw)
     (code / 'inputs/generation15-staging-request.json').write_bytes(raw)
+    mk = c.load_maker()
+    _, src_mismatch = mk.regenerate_sources(code, raw, c.OVERLAY_FILE, strict=False)   # 27 files; reviewed tree's own
+    # gen14-lineage entries do not match the request (as in the unpatched baseline); g15-60 is strict on the deployed lineage
     gp = code / 'arda_quorum/generation.py'
     gp.write_text(gp.read_text().replace('"PENDING_SEALED_GEN15_REQUEST_SHA256"', '"' + c.sha(raw) + '"'))
     import shutil
@@ -115,6 +118,7 @@ def cmd_selftest(a):
         sys.path.insert(0, str(code)); from arda_quorum.quorum import canonical as _canon; sys.path.pop(0)
         vraw = _canon(vreq) + b'\n'
         (var / 'inputs/generation15-staging-request.json').write_bytes(vraw)
+        mk.regenerate_sources(var, vraw, c.OVERLAY_FILE, strict=False)
         vg = var / 'arda_quorum/generation.py'; vg.write_text(vg.read_text().replace(c.sha(raw), c.sha(vraw)))
         vfails, vran = failing(var)
     extra = sorted(set(fails) - set(bfails))

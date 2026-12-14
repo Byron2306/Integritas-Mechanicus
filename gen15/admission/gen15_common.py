@@ -233,3 +233,11 @@ def rehearse_permit(admission, pt, request_raw, *, enrollment_sha256, rekor_poli
         refused(lambda: pt.check_plan(dict(plan, generation=14)), 'signer gen14 plan')
         refused(lambda: pt.check_plan(dict(plan, prior_generation=14)), 'signer prior 14')
     return dict(plan=plan, permit_id=permit.payload['permit_id'], context_sha256=cpin, checks=checks)
+
+OVERLAY_FILE = Path(__file__).resolve().parent.parent / 'release-overlay/arda_os/backend/services/arda_bpf_authority.py'
+
+
+def load_maker():
+    """The witness transform module (make_witness_gen15.py), for regenerate_sources()."""
+    spec = importlib.util.spec_from_file_location('make_witness_gen15', Path(__file__).resolve().parent / 'witness-gen15/make_witness_gen15.py')
+    mk = importlib.util.module_from_spec(spec); spec.loader.exec_module(mk); return mk
