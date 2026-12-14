@@ -156,6 +156,38 @@ Byron cleared the HF login and approved renewal commit a22b2e6 at 17:26. Work di
   After the window: new ceremony (W2), then secret bulk with the new config + enable, then W4 onward. To disarm now:
   cd ~/arda-gen15-prep/out/w-renewal/run-20261214/cf-deploy/bundle/providers/cloudflare && ./node_modules/.bin/wrangler secret delete ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL
 
+**W run log — 14 Dec 2026, 17:48–17:57 SAST (run 3; W4–W8 DONE; exactly one leaf spent: CF leaf 7).** GitHub billing fixed 17:48.
+Work dir ~/arda-gen15-prep/out/w-renewal/run-20261214. Ceremony 8c3416c5… (window to 15 Dec 17:29:59 SAST).
+* Billing check: the billing REST endpoints need the gh "user" scope (not granted), so no read-only proof was possible; the dispatch
+  itself was the probe (a failed dispatch spends nothing).
+* W4 OK: ARDA_EXISTING_KEY_RENEWAL_ENABLED=true (15:49:30Z); ARDA_APPROVED_RENEWAL_COMMIT=a22b2e6… and ARDA_ENROLLMENT_ENABLED=false kept.
+  Run https://github.com/Byron2306/arda-pq-witnesses/actions/runs/49326701700 success at a22b2e6. github-registration.json natively verified
+  in the pinned image (verify_records.py): key d6aaed60…, pin 667c375d850ba336e5ac2962b19ff441bc102739911d734028e3288cd524ace9. Enable back to false 15:50:30Z.
+* W5 OK: Space variables ARDA_RENEWAL_CEREMONY_JSON / ARDA_ALLOW_EXISTING_KEY_RENEWAL / ARDA_RENEWAL_EXPECTED_KEY_SHA256 added; Space commit
+  84793680d97b713f44aba2c2604984eef96f02e7 (Dockerfile = providers/hf/Dockerfile.renewal @ a22b2e6; renew_existing.py e4710eaa… unchanged).
+  /healthz: existing_key_renewal_only, WAITING, ceremony 8c3416c5…, key 41750e29…. hf-client (pinned image, setup token
+  ~/arda-hf-client.c3r36508/setup-client.token and HF token by env name only) → hf-registration.json pin 465fd92093d73bbe8a9762ca507e5de9893e0bc4a8d6fd79b1a022d42203acd6, verified.
+* W6 gate PASS (w6-gate.sh): GitHub + HF verified; /v1/enrollment-status ceremony 8c3416c5…, config cc05b933…, key 0718f17f… ACTIVE,
+  next_leaf 7, key still on ed506e9d…, anchor valid; unauth renew route 401. ONE POST /v1/renew-existing-cf (w6-renew-once.py; request sha
+  d1dc58206ea998675db0036f08272eb5333b4e5ae78415f918fca3ff21cb1980) → **HTTP 409 CF_ENROLLMENT_REFUSED_OPERATOR_REVIEW_REQUIRED**. Not retried.
+  Read-only diagnosis: status then showed key ACTIVE (not quarantined), **next_leaf 8**, key ceremony 8c3416c5…; anchor tag
+  arda-hss-leaf-0718f17f…-0007 exists (tag object 5823773281aac89152de01c5e7bf08b2cf86513a, 15:52:49Z, kind registration, context 8c3416c5…,
+  leaf 7, issued_at 1797263569); no -0008 tag. So the guarded signer burned leaf 7, signed and committed key + registration atomically, and
+  the error was thrown later in renewExisting/the reply (post-commit checks or receipt write; exact check not identified — the renewal
+  receipt may not be stored). Recovery without a spend: cf_operator.py enroll (POST /v1/enroll-cf) takes the CACHED-registration branch
+  (state at leaf 8 makes key generation and signing impossible; no storage write) → HTTP 200 cached registration, natively verified:
+  cloudflare-registration.json pin **3022a8bb02c73d4330d4ee0c12cc7c024d916954f27b417014c40a20e8c94360**, signature leaf 7, issued 1797263569.
+  Status afterwards unchanged (next_leaf 8). No arda.cf.hss.renewal_receipt.v1 was received; the anchor tag is the burn evidence.
+* W7 OK: all three verified together; finalize_enrollment.py (rebind-20261207T011753-r2 tree @ 52d11b9, --github-commit 52d11b9…, run in
+  the pinned image) → ~/arda-gen15-prep/out/epoch2. **ENROLL_SHA=607934f23fc0e031bfe4dffff9b4a0c6ad209164e1f16631d7604e9e8c31db84**, epoch 2,
+  issued 1797263732 (14 Dec 17:55:32 SAST), **expires 1799855732 (13 Jan 2027 17:55:32 SAST)**. hf.json/github.json are bound to the gen14
+  staging request of that tree; rebind for gen15 in Q.
+* W8 OK: wrangler secret delete ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL (secret list no longer has it; CF keeps the patched gen15 code and the
+  epoch-2 config cc05b933…); GitHub ARDA_EXISTING_KEY_RENEWAL_ENABLED=false, ARDA_ENROLLMENT_ENABLED=false; HF renewal variables deleted
+  and Dockerfile restored from c59be32 in commit 10c4d8f7e794ecf146dc86981423722dc2adb7cd; Space RUNNING, /healthz configured_for_review_only.
+* Follow-up: reproduce the 409 offline (patched worker + real Wasm engine) before the renewal route is used again; CF next leaf is 8
+  (reserved for the gen15 admission vote, needs Byron's go).
+
 ## (I) Install the gen15 release files — R (no spend; not referenced by any running service)
 The request's artifact map = the 569 gen14 artifacts in their existing dirs (unchanged) + these 5 files.
 ```bash
