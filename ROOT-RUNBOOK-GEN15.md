@@ -134,6 +134,28 @@ Read-only discovery, all as byron on the Lenovo:
 * Not started on purpose: no ceremony created (its 24 h window would start), no CF deploy, no GitHub variable/dispatch, no HF change,
   no leaf spent. Re-run W from step 2 once HF auth works.
 
+**W run log — 14 Dec 2026, 17:29–17:33 SAST (run 2; STOPPED at W4, before the leaf-7 gate; nothing spent).**
+Byron cleared the HF login and approved renewal commit a22b2e6 at 17:26. Work dir ~/arda-gen15-prep/out/w-renewal/run-20261214.
+* W2 OK: cf_operator.py prepare from the deployed epoch-1 CF config 784b00c8… → cf-fresh-ceremony.8tojyn11.
+  **CEREMONY_SHA256=8c3416c5a6fc7f27b03bb7d315653d794cd292aad3e520de122c72e57e9339f3**, issued 1797262199 (14 Dec 17:29:59 SAST),
+  expires 1797348599 (**15 Dec 17:29:59 SAST**); same image digest/identities as epoch 1, new nonce. CF config cc05b933ca54d640bc7877b4ea6fd3e45859d3e195551a411bec7c534856e75f.
+* W3 OK (adapted): g15-65 --plan passed. Plan mismatch found: on the live worker ARDA_CF_CONFIG_JSON/_SHA256 are SECRET bindings, so
+  g15-65's --var path would collide. Used w3-cf-live.sh instead: same patched bundle (make_cf_gen15.py --deploy-bundle), then
+  wrangler secret bulk cf-renewal-secrets.json (public values: config, config sha, ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL=8c3416c5… as a
+  secret so W8 can delete it), wrangler deploy --keep-vars. No review-token secret put. Version 8547ebd9-155a-40e9-a9b1-01e5168f9875;
+  plain vars kept. Unauthenticated POST /v1/renew-existing-cf 404 → 401 (patched code live). /v1/enrollment-status: ceremony 8c3416c5…,
+  config cc05b933…, key 0718f17f… ACTIVE, **next_leaf 7**, key still bound to ed506e9d…, anchor check valid.
+* W4 FAILED: variables set (ARDA_APPROVED_RENEWAL_COMMIT=a22b2e6…, ARDA_APPROVED_RENEWAL_REF, ARDA_ENROLLMENT_ENABLED=false,
+  ARDA_EXISTING_KEY_RENEWAL_ENABLED=true); dispatch run https://github.com/Byron2306/arda-pq-witnesses/actions/runs/49322826357
+  failed with 0 steps: annotation "The job was not started because your account is locked due to a billing issue." The GitHub key only
+  exists as a GitHub Actions secret, so there is no other way to get the GitHub registration. ARDA_EXISTING_KEY_RENEWAL_ENABLED set back
+  to false (15:32:41Z).
+* W5–W8 NOT RUN: no HF Space change, no leaf-7 POST, no finalize. CF next leaf still 7.
+* Left in place: the patched gen15 CF worker with the new config and ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL=8c3416c5… (setup-token gated).
+  To resume inside the window (until 15 Dec 17:29 SAST) after GitHub billing is fixed: W4 (set the enable true, re-dispatch) → W5 → W6 → W7 → W8.
+  After the window: new ceremony (W2), then secret bulk with the new config + enable, then W4 onward. To disarm now:
+  cd ~/arda-gen15-prep/out/w-renewal/run-20261214/cf-deploy/bundle/providers/cloudflare && ./node_modules/.bin/wrangler secret delete ARDA_CF_ALLOW_EXISTING_KEY_RENEWAL
+
 ## (I) Install the gen15 release files — R (no spend; not referenced by any running service)
 The request's artifact map = the 569 gen14 artifacts in their existing dirs (unchanged) + these 5 files.
 ```bash
