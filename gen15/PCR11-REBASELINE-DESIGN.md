@@ -50,45 +50,30 @@ tests/gen15-admission/test_gen15_pcr11_worker.test.mjs (3 pass).
 | 16 | Permit plan (approved_pcrs_sha256 is a PLAN_FIELD) and permit env vars PLAN/CONTEXT/BOOT | plan / context | old | new values printed by the new g15-41 | P (REDO X pre-steps, already listed) |
 | 17 | github.json / hf.json / CF release config (g15-62): carry the r13 pins taken from the sealed request | config shas | old | regenerated in REDO Q1–Q8 | P (REDO Q) |
 
-## 2. Timing: what happens to PCR 11 after X
+## 2. Timing: what happens to PCR 11 after X (CORRECTED 14 Dec 2026 ~21:50 SAST after section K)
 
-At X capture time the row is still gen14, so the PCR 11 extended on the activation boot is bc686839 and the a032e84c policy
-is right for the capture, the votes and the permit. Activating gen15 rewrites the active row to the gen15 manifest. PCR 11 on
-the **running** boot does not change, because the extension runs once per boot. The **next** boot gives
-"PCR11' = H(H(0 || md15) || H(policy_generation))", where md15 is the gen15 manifest digest that G4 produces. Once G4 has
-run, g15-02 --forecast-manifest-digest sha256:<md15> computes PCR11' and the matching policy offline.
+**The original text here was wrong.** It said PCR 11 is extended once per boot and that section K is unaffected. In fact
+phase4_live_attestation._extend_software_state_binding reuses the binding only if pcr11_binding_state.json matches the
+current active row (boot_id, manifest_id, manifest_digest, policy_generation, components, pcr_after == live PCR 11).
+When the active row changes, it extends PCR 11 **again from its current value** (it does not require zero). Activation
+changed the row at 21:33:57, so the 21:34 tick extended bc686839 with the gen15 components:
 
-* **Section K (same boot as X):** unaffected. R13, postboot and os-grade still see bc686839 and, after #13 and #14, pass. K
-  must finish **before any reboot**.
-* **os-grade after the next reboot:** fails local_evidence_pcr_mismatch again, as it has failed since gen14 became active.
-  It is the same mechanism, so every generation change breaks os-grade until its baseline is regenerated.
-* **R13 after the next reboot:** the verifier holds one exact PCR tuple (verifier.mjs:156, r13_v2.verify_quote:227), so
-  quotes with PCR11' are refused (PCR_POLICY_MISMATCH). The gen15 boot deployment signed at activation carries
-  r13_policy a032e84c, which is the bc686839 tuple, so the restored gen15 boot binds a policy that its own PCR 11 can never
-  meet. Any gen16 admission would start from the same blocker we have today.
-* **gen16 and later:** every activation moves PCR 11. If the baseline stays hard-coded, every generation needs this
-  procedure twice: a re-baseline before X for the prior row, and one after X for the new row, each with a release-key
-  signature and a verifier update.
+* live PCR 11 on the X boot = H(H(bc686839 || 9db1fea5…) || H(pg)) = **57c99f0a…** — no boot can reproduce it;
+* os-grade on the X boot: REFUSE local_evidence_pcr_mismatch (expected bc686839, actual 57c99f0a). R13 quotes of this boot
+  match neither the a032e84c nor any future policy. Do not baseline 57c99f0a.
+* **next boot:** the ledger keeps the gen15 row active (the gen12 boot restore only supersedes active rows with the boot
+  manifest's cgroup_id; the gen15 row is /system.slice/arda-ring0.service, the gen12 boot manifest is a session scope), so
+  phase4 extends from zero: PCR11' = H(H(0 || 9db1fea5…) || H(pg)) = **dce0368a731a95b811bca89db48318a0557098cd756f31068dd77d54f908a7f3**.
+  The K+ package (g15-04, RUNBOOK-K-PLUS.md) targets this value. If the active row changes again before the reboot, the
+  forecast changes.
+* The next boot restores the gen12 boot deployment, so active_generation_map[3260] returns to 12; gen15 enforcement does
+  not survive a reboot without a signed gen15 boot deployment (no signer exists: gen12_release_authority pins GEN12_MANIFEST_ID).
+* Note the re-extend is not idempotent: any later row flip on a boot (e.g. a rollback activation) moves PCR 11 again.
 
-### Options
-
-| Option | What it is | Pros | Cons |
-|---|---|---|---|
-| A. bc686839 only (this design) | Exact tuple for the activation boot | No code change: verifier, r13_v2, PinnedR13, preflight and the deployment schema are untouched. Smallest reviewed diff. Correct for X | Breaks again on the first reboot after X. Needs a planned post-X re-baseline (step K+) before any reboot |
-| B. Accept both bc686839 and PCR11' | Two tuples | Survives the first reboot after X | Not expressible today: the deployment carries **one** r13_policy_sha256, NodePolicy and the worker hold one exact tuple, and preflight compares one value. Needs a schema change (policy set) in verifier.mjs, r13_v2, r13_bridge, deployment_profile, the preflight and the release authority, which means a new review cycle. md15 is known only after G4, which is in the same REDO, so the gen15 deployment template would have to be re-signed after G4. Doubles the accepted state space |
-| C. Derive PCR 11 from the signed active row | Policy v3: fixed PCRs 0,1,4,7,8,9 plus the rule "PCR11 == chain(manifest_digest, policy_generation) of the **signed** deployment the host restored" | Never needs re-baselining for PCR 11. Binds PCR 11 to a signed statement instead of an unsigned sqlite row: today PCR 11 attests whatever arda_measured_generation.sqlite3 said at first postboot, which root can rewrite | Largest change: worker, r13_v2, PinnedR13, the observer, os-grade and the deployment schema. The verifier then needs the manifest digest in the evidence and a new policy hash definition. The evidence has to carry the signed deployment. A bug in the derivation weakens the one PCR the verifier checks for the OS |
-
-**Recommendation:** **A now**, for the gen15 X. It is the only option that needs no reviewed-code change and no new review
-cycle, and it is exact. Add to the plan:
-
-1. A **K+ step** right after K, on the same boot: compute PCR11' from md15 with g15-02 --forecast and repeat steps P1, S1
-   and R2–R4 for the gen15 era. The gen15 boot deployment is signed by the gen15 release key (the permit PEM that g15-50
-   installs as release-public.pem), so this is a permit-authority signature, not the gen12 key. Do not reboot until it is
-   done, or accept that R13 and os-grade stay red after the reboot.
-2. **C as gen16 design work.** Deriving from the signed row is safer than hard-coding. It is the only design where PCR 11
-   attests something signed, and it removes this procedure from every future generation. It is too large to build or review
-   before this activation. B is not recommended: it costs as much code as C, needs a second signature after G4 and buys
-   only one reboot.
+**gen16 implication:** every activation moves PCR 11 twice (same-boot re-extend, then the fresh chain on the next boot),
+and each move needs an approved-set + R13 enrollment + boot-deployment re-sign + os-grade baseline cycle. This
+strengthens option C (derive PCR 11 from the signed deployment/row, and make phase4 refuse to re-extend a non-zero PCR on
+the same boot, recording the row change instead). Option A remains what gen15 used.
 
 ## 3. Ordered steps
 

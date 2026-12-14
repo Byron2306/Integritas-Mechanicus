@@ -96,7 +96,8 @@ class PCR11Rebaseline(unittest.TestCase):
         self.assertNotEqual(r.NodePolicy(self.ak, dict(self.new, **{'11': other})).sha256, NEW_POLICY)
 
     def test_built_out_dir_matches(self):
-        outs = sorted((Path.home() / 'arda-gen15-prep/out').glob('pcr11-rebaseline-*/summary.json'))
+        outs = [Path(os.environ.get('G15_REBASELINE_OUT', Path.home() / 'arda-gen15-prep/out/pcr11-rebaseline-20261214-v3')) / 'summary.json']
+        outs = [q for q in outs if q.exists()]
         if not outs: self.skipTest('g15-02 not run')
         s = json.loads(outs[-1].read_text())
         self.assertEqual((s['r13_policy_new'], s['approved_pcrs_file_new'], s['pcr11_new']), (NEW_POLICY, NEW_FILE_SHA, CURRENT_BOOT['11']))

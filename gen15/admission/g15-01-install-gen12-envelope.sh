@@ -12,7 +12,8 @@ set -euo pipefail
 REL=/usr/lib/arda/releases/campaign-d-6e3159ece165402e-gen12-link-r1
 PROFILE=/etc/arda/production-profile.json
 STAGED=/home/byron/arda-gen13-prep/out/r12-staged.json     # manifest_id + digest only (public); gen12 manifest is unchanged
-NEW_POLICY=a032e84c59dc06079531240121fd72a77ebf6fdbdffea3c86837b40dfb6cb82a
+NEW_POLICY=${G15_R13_POLICY:-a032e84c59dc06079531240121fd72a77ebf6fdbdffea3c86837b40dfb6cb82a}   # K+ (r12c): sudo env G15_R13_POLICY=073b99a8... bash ...
+[[ "$NEW_POLICY" =~ ^[0-9a-f]{64}$ ]] || { echo "G15_R13_POLICY must be 64 hex"; exit 1; }
 SRC=$(readlink -f "$1"); WANT=$2; MODE=${3:-install}
 [[ "$WANT" =~ ^[0-9a-f]{64}$ ]] || { echo "expected sha must be 64 hex"; exit 1; }
 [ "$MODE" = install ] || [ "$MODE" = --verify-only ] || { echo "unknown mode $MODE"; exit 1; }
@@ -29,7 +30,7 @@ PY
 [[ "$DID" =~ ^[0-9a-f]{32}$ ]]
 echo "current profile envelope (for rollback notes):"
 /usr/bin/python3 -c 'import json,sys;print("  ",json.load(open(sys.argv[1]))["deployment_envelope"])' "$PROFILE"
-D=/var/lib/arda/deployment-staging/gen12-r13-a032e84c-${DID:0:16}; ENV_DST=$D/deployment.signed.json
+D=/var/lib/arda/deployment-staging/gen12-r13-${NEW_POLICY:0:8}-${DID:0:16}; ENV_DST=$D/deployment.signed.json
 [ ! -e "$D" ] || { echo "REFUSED: $D already exists"; exit 1; }
 install -d -m 700 -o root -g root "$D"
 install -m 600 -o root -g root "$SRC" "$ENV_DST"
