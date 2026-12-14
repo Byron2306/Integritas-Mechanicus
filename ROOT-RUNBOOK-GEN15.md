@@ -441,6 +441,18 @@ R  then section K (checkpoint, active_generation_map = 15, services, deny_count 
 * Still TO DO after the merge: set arda-gen14-permit-authority env variables APPROVED_COMMIT=<merge commit>, PLAN_SHA256, CONTEXT_SHA256, BOOT_ID (PEM sha stays 3918ded7…).
 * Enables after: ARDA_PROVIDER_DEPLOYMENT_ENABLED, ARDA_ENROLLMENT_ENABLED, ARDA_EXISTING_KEY_RENEWAL_ENABLED, ARDA_GEN14_PERMIT_ENABLED, ARDA_RELEASE_ENABLED (both envs) all false.
 
+**X go — G1–G3 log — 14 Dec 2026, 19:30–19:35 SAST (Byron's GO for X; PR #36 merged at dc91da4f38d7d322b38d102d8fe87a4632cfea5b).**
+* Pre-flight (read-only): boot 09a9bf12 unchanged; activation-runtime/-bootstrap/runtime.sha256 root:root 644 nlink 1 65 bytes (3c065ffc / 468a2220 / 3c065ffc); review ref at 3ac87b4;
+  main = dc91da4 and its permit authority/inbox are byte-identical to ~/arda-gen15-work/arda-pq-witnesses (note: that tree is a plain copy, not a git repo — nothing to fetch;
+  generation 15/12, REVIEWED_REQUEST_SHA256 f4dcc831 = input = out/g15-request.json = /etc/arda/gen15-admission/reviewed-request.json); no queued/waiting/in_progress runs;
+  permit env vars set (APPROVED_COMMIT dc91da4f, PLAN e28f8fe4, CONTEXT 9ccb3e92, BOOT_ID 09a9bf12, PEM 3918ded7). The sandbox user has no sudo -n, so the checkpoint was not re-run by the agent.
+* ARDA_PROVIDER_DEPLOYMENT_ENABLED is read at JOB level of arda-pq-review.yml (vars.* in a job "if"), where only repo variables exist: set at repo level (no environment-level copy).
+  Rekor workflow has no enable variable; permit workflow reads the env-level ARDA_GEN14_PERMIT_ENABLED.
+* G1 repo ARDA_PROVIDER_DEPLOYMENT_ENABLED false -> true. G2 env arda-gen14-permit-authority ARDA_GEN14_PERMIT_ENABLED false -> true.
+* G3 g15-65 with G15_CF_ALLOW_SPEND_PATH_ENABLE=1 on the ORIGINAL cf-review-variables.json: keep mode (targets already secret_text), secret bulk of 4 secrets, new worker version
+  6406ec0f-5e04-4146-810b-814b914051d4, G15_CF_DEPLOY_BINDINGS_OK; healthz release_review_only, next_leaf 8, policy 607934f2, config ec124737; read-only cf_operator status ACTIVE next_leaf 8.
+  Log out/g15-65-x-live.log. No dispatch, no signing, no leaf, no Rekor. ENABLES NOW ON: PROVIDER_DEPLOYMENT (repo), GEN14_PERMIT (env), CF RELEASE. Post-X cleanup turns them off.
+
 ## (K) After admission: checkpoint, verify, profile switch, rollback — R
 ```bash
 sudo -n /usr/bin/python3 -I -S -B /usr/local/libexec/arda/gen15-host-bootstrap.py checkpoint
