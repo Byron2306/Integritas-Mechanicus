@@ -66,6 +66,10 @@ b = validate_request(raw, sha); assert REVIEWED_REQUEST_SHA256 == sha
 print("REBIND_OK request_sha256=%s generation=%s boot_id=%s manifest=%s sources=%d" % (sha, b["generation"], b["boot_id"], b["manifest_id"], len(files)))
 print("SOURCE_MANIFEST_SHA256=" + H(canon(src)))
 PY
+# github_review_config.py also pins the enrollment policy sha; re-pin it to the policy being bound (fix 14 Dec 2026: the
+# Q run left the epoch-1 pin 30f2dd83 in place, so the ready run would refuse GITHUB_PUBLIC_CONFIGURATION).
+sed -i -E "s/^POLICY='[0-9a-f]{64}'/POLICY='$POLICY_SHA'/" tools/github_review_config.py
+grep -q "^POLICY='$POLICY_SHA'" tools/github_review_config.py || { echo "github_review_config POLICY re-pin failed"; exit 1; }
 BUILD_SRC=${G15_BUILD_SRC:-$REPO/build}; { [ -x build/hss-verify ] && [ -x build/test-hss-sign ]; } || cp -a "$BUILD_SRC" . 2>/dev/null || true
 T=$(python3 -B -m unittest discover -s tests -p 'test_pro*.py' 2>&1 | tail -1 || true); echo "provider/proposal tests: $T"
 G=$(python3 -B -m unittest discover -s tests -p 'test_github_review_config.py' 2>&1 | tail -1 || true); echo "github_review_config tests: $G"
