@@ -26,7 +26,7 @@ declare -A PRE=(
   [valinor_os_grade_live.py]=00942574bdf4d88f113b150e91ff2e0ed4975fbf19d92f08353f44d39a7dbb48
 )
 declare -A POST=(
-  [tpm_ek_chain.py]=a0fca134c038570f6d0371bcf853b62e9fc63993477264c001be6e7a27a29963
+  [tpm_ek_chain.py]=028973b242af58819147aa9f3a713f87946acc9344f8ee4690ee8338bbf817d8
   [phase4_live_attestation.py]=76fb3fd983623c3f86c2e5432a0e953d5c986399f3ec89b538dddb639c82677e
   [valinor_os_grade.py]=bc3df70f85b3b240cfa1af7a6deb3d451e5daad449bd6d7acd6e337e69b22492
   [valinor_os_grade_live.py]=160bbebb1529ad58dd917826a34e5fc87dab895380d5a91229f652e29a0d017a
@@ -92,8 +92,22 @@ PY
       --device-ekica "$EVID/03_pluton_device_ekica.der" \
       --tpm-ek-public-pem "$EVID/03_ek_public.pem" > "$LOGDIR/gf-20.dry-chain.json"; rc=$?
   set -e
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print({k:d.get(k) for k in ("chain_verified","spki_match","reason","root_sha256")}); print([c["subject"] for c in d.get("chain",[])])' "$LOGDIR/gf-20.dry-chain.json"
+  echo "EK public key source: $EVID/03_ek_public.pem (tpm2 readpublic default output = binary TPM2B_PUBLIC, despite the .pem name)"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print({k:d.get(k) for k in ("chain_verified","spki_match","reason","tpm_ek_public_format","tpm_ek_spki_sha256","leaf_spki_sha256","spki_error","root_sha256")}); print([c["subject"] for c in d.get("chain",[])])' "$LOGDIR/gf-20.dry-chain.json"
   (( rc == 0 )) || { echo "REFUSE: the in-process verifier does not verify today's evidence"; ok=1; }
+  if [[ -r "$EVID/03_pluton_ek_public.pem" ]]; then
+    echo "cross-check with $EVID/03_pluton_ek_public.pem (the PEM the live capture compares; used by the installed verifier and the grader)"
+    set +e
+    /usr/bin/python3 -B "$GF_DIR/patched/tpm_ek_chain.py" \
+        --ek-cert "$EVID/03_ek_cert_0x01c00002.bin" \
+        --device-ekica "$EVID/03_pluton_device_ekica.der" \
+        --tpm-ek-public-pem "$EVID/03_pluton_ek_public.pem" > "$LOGDIR/gf-20.dry-chain-pluton-pem.json"; rc2=$?
+    set -e
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print({k:d.get(k) for k in ("chain_verified","spki_match","reason","tpm_ek_public_format","tpm_ek_spki_sha256","leaf_spki_sha256","spki_error")})' "$LOGDIR/gf-20.dry-chain-pluton-pem.json"
+    (( rc2 == 0 )) || { echo "REFUSE: the PEM EK public key does not match the EK certificate"; ok=1; }
+  else
+    echo "note: $EVID/03_pluton_ek_public.pem absent or unreadable here (written by the Pluton capture path; run as root to include this cross-check)"
+  fi
   echo "--- 7. grade preview with the new modules (nothing installed)"
   python3 -B "$GF_DIR/gf_preview.py" --policy advisory || { echo "advisory preview NOT ok"; ok=1; }
   python3 -B "$GF_DIR/gf_preview.py" --policy strict || echo "(expected before the next capture: strict fails while the capture still says chain_verified=false; that is why gf-21 comes after gf-20 + one timer run)"

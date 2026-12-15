@@ -155,3 +155,36 @@ cd ~/arda-foedus-gen14-work/gen15/gradefix && sudo ./gf-10-health-report-exec.sh
   `GRADEFIX_REAL_CERTS=<dir>` adds a check against the real Lenovo chain (public certs only; the device's EK cert is
   deliberately not committed because it uniquely identifies the TPM).
 * trust-anchors/: the official Microsoft/AMD public CA certificates, with SHA256-FINGERPRINTS.
+
+## Update 2026-12-15: gf-20 step 6 SPKI false negative (fixed)
+
+Root cause: step 6 passed /var/lib/arda/attestation/latest/03_ek_public.pem to the verifier, but that file is not PEM.
+phase4_live_attestation._capture_tpm_identity writes it with "tpm2 createek -u" and "tpm2 readpublic -o" without "-f pem"
+(release/phase4_live_attestation.py:359-365), so it holds the binary TPM2B_PUBLIC ("tss", tpm2-tools default) format: 316 bytes,
+sha256 784f3afc..., equal to endorsement_primary.public_sha256 in 03_tpm_identity.json. tpm_ek_chain.py only tried
+load_pem_public_key, which raised "MalformedFraming", and the failure was reported as ek_certificate_spki_mismatch.
+Not an RSA/ECC issue (both keys are RSA-2048) and not a different EK.
+
+Re-derived as byron (tss group) with tpm2 createek/readpublic into a temp dir: the default output is byte-identical to
+03_ek_public.pem (sha 784f3afc...). Its "-f pem" (451 B) and "-f der" (294 B) outputs give SPKI sha256 ea323772..., identical to the
+EK certificate SPKI.
+
+The live path was never affected: the patched capture and the grader compare 03_pluton_ek_public.pem, written with "-f pem"
+(release/phase4_live_attestation.py:1006-1042).
+
+Fix: tpm_ek_chain.load_tpm_ek_public accepts PEM, DER SubjectPublicKeyInfo and TPM2B_PUBLIC (RSA and NIST ECC). An unreadable key
+still fails closed, now with reason tpm_ek_public_unparseable; a different key still gives ek_certificate_spki_mismatch.
+gf-20 step 6 prints the detected format and both SPKI hashes, and cross-checks 03_pluton_ek_public.pem when readable.
+New tpm_ek_chain.py post-image sha256 028973b242af58819147aa9f3a713f87946acc9344f8ee4690ee8338bbf817d8 (was a0fca134...).
+Tests: tests/fixtures/lenovo-ek holds the public EK certificate, DEVICE EKICA, the TPM2B_PUBLIC and PEM EK public keys, and the CA certs.
+
+## Health report ok:false after gf-10 (read-only finding)
+
+gf-10 fixed the crash. The report now runs and returns rc 1 because build_report marks ok only when no check fails
+(valinor_health_report.py:185-188, exit code :262). Failing checks on 2026-12-15 02:41 SAST:
+- hardware_rooted_os_grade (:176, :118-126): runs "sudo env ARDA_SOVEREIGN_MODE=1 <REPO_ROOT>/arda_os/bin/arda os-grade --json".
+  REPO_ROOT is parents[4] = /usr/lib/arda/src (:13), so it looks for /usr/lib/arda/src/arda_os/bin/arda, which does not exist
+  (raw: env: ... No such file or directory). arda-grade itself reports ok true in the same log dir.
+- i915_loaded (:169): the Lenovo has amdgpu + nvidia, no Intel graphics.
+- image_package_installed / headers_package_installed (:172-173): no dpkg package linux-image/linux-headers-6.12.111-valinor.
+- root_disk_has_20g_free (:174): / has about 15 GiB free.

@@ -101,6 +101,116 @@ def _within_validity(cert: x509.Certificate, now: datetime) -> bool:
     return cert.not_valid_before_utc <= now <= cert.not_valid_after_utc
 
 
+# ---------------------------------------------------------------- EK public key loading
+#
+# 03_ek_public.pem is NOT PEM: phase4_live_attestation._capture_tpm_identity writes it
+# with "tpm2 createek -u" and then "tpm2 readpublic -o" without "-f pem", and tpm2-tools
+# defaults to the binary TPM2B_PUBLIC ("tss") format. Only 03_pluton_ek_public.pem
+# (written with "-f pem") is PEM. Accept PEM, DER SubjectPublicKeyInfo and TPM2B_PUBLIC
+# so the SPKI comparison is format-independent; anything else raises and fails closed.
+
+TPM_ALG_RSA = 0x0001
+TPM_ALG_ECC = 0x0023
+_TPM_ECC_CURVES = {0x0003: "secp256r1", 0x0004: "secp384r1", 0x0005: "secp521r1"}
+
+
+class _Reader:
+    def __init__(self, data: bytes):
+        self.d = data
+        self.i = 0
+
+    def take(self, n: int) -> bytes:
+        if n < 0 or self.i + n > len(self.d):
+            raise ValueError("TPM2B_PUBLIC truncated")
+        out = self.d[self.i:self.i + n]
+        self.i += n
+        return out
+
+    def u16(self) -> int:
+        return int.from_bytes(self.take(2), "big")
+
+    def u32(self) -> int:
+        return int.from_bytes(self.take(4), "big")
+
+    def tpm2b(self) -> bytes:
+        return self.take(self.u16())
+
+
+def _parse_sym(r: "_Reader") -> None:
+    alg = r.u16()
+    if alg != 0x0010:  # not TPM_ALG_NULL
+        r.u16()  # keyBits
+        r.u16()  # mode
+
+
+def _parse_scheme(r: "_Reader") -> None:
+    scheme = r.u16()
+    if scheme != 0x0010:
+        r.u16()  # hashAlg
+
+
+def parse_tpm2b_public(data: bytes) -> Any:
+    """Return a cryptography public key from a TPM2B_PUBLIC (tpm2-tools 'tss' format)."""
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+
+    outer = _Reader(data)
+    size = outer.u16()
+    if size != len(data) - 2:
+        raise ValueError("not a TPM2B_PUBLIC: size field mismatch")
+    r = _Reader(outer.take(size))
+    alg = r.u16()
+    r.u16()  # nameAlg
+    r.u32()  # objectAttributes
+    r.tpm2b()  # authPolicy
+    if alg == TPM_ALG_RSA:
+        _parse_sym(r)
+        _parse_scheme(r)
+        r.u16()  # keyBits
+        exponent = r.u32() or 65537
+        modulus = r.tpm2b()
+        if r.i != len(r.d):
+            raise ValueError("TPM2B_PUBLIC RSA: trailing bytes")
+        if not modulus:
+            raise ValueError("TPM2B_PUBLIC RSA: empty modulus")
+        return rsa.RSAPublicNumbers(exponent, int.from_bytes(modulus, "big")).public_key()
+    if alg == TPM_ALG_ECC:
+        _parse_sym(r)
+        _parse_scheme(r)
+        curve_id = r.u16()
+        _parse_scheme(r)  # kdf
+        x = r.tpm2b()
+        y = r.tpm2b()
+        if r.i != len(r.d):
+            raise ValueError("TPM2B_PUBLIC ECC: trailing bytes")
+        name = _TPM_ECC_CURVES.get(curve_id)
+        if name is None:
+            raise ValueError("TPM2B_PUBLIC ECC: unsupported curve 0x%04x" % curve_id)
+        curve = {"secp256r1": ec.SECP256R1, "secp384r1": ec.SECP384R1, "secp521r1": ec.SECP521R1}[name]()
+        return ec.EllipticCurvePublicNumbers(
+            int.from_bytes(x, "big"), int.from_bytes(y, "big"), curve
+        ).public_key()
+    raise ValueError("TPM2B_PUBLIC: unsupported key type 0x%04x" % alg)
+
+
+def load_tpm_ek_public(data: bytes) -> tuple[Any, str]:
+    """Load a TPM EK public key given as PEM, DER SubjectPublicKeyInfo or TPM2B_PUBLIC.
+
+    Returns (public_key, format_name). Raises ValueError if none of them parse.
+    """
+    if b"-----BEGIN" in data:
+        return serialization.load_pem_public_key(data), "pem"
+    errors = []
+    try:
+        return serialization.load_der_public_key(data), "der"
+    except Exception as exc:
+        errors.append("der: " + type(exc).__name__)
+    try:
+        return parse_tpm2b_public(data), "tpm2b_public"
+    except Exception as exc:
+        errors.append("tpm2b_public: " + str(exc))
+    raise ValueError("unrecognised TPM EK public key format (" + "; ".join(errors) + ")")
+
+
 def verify_ek_chain(
     ek_cert: bytes,
     intermediates: Iterable[bytes],
@@ -188,14 +298,18 @@ def verify_ek_chain(
     result["leaf_spki_sha256"] = hashlib.sha256(_spki_der(leaf.public_key())).hexdigest()
     if tpm_ek_public_pem is not None:
         try:
-            tpm_key = serialization.load_pem_public_key(tpm_ek_public_pem)
+            tpm_key, tpm_fmt = load_tpm_ek_public(bytes(tpm_ek_public_pem))
+            result["tpm_ek_public_format"] = tpm_fmt
             tpm_spki = hashlib.sha256(_spki_der(tpm_key)).hexdigest()
             result["tpm_ek_spki_sha256"] = tpm_spki
             result["spki_match"] = tpm_spki == result["leaf_spki_sha256"]
         except Exception as exc:
             result["spki_error"] = str(exc)
     if tpm_ek_public_pem is not None and not result["spki_match"]:
-        result["reason"] = "ek_certificate_spki_mismatch"
+        # An unreadable key is still a failure (fail closed), but say so distinctly.
+        result["reason"] = (
+            "tpm_ek_public_unparseable" if "spki_error" in result else "ek_certificate_spki_mismatch"
+        )
     else:
         result["reason"] = "ok"
     return result
@@ -244,7 +358,7 @@ if __name__ == "__main__":  # pragma: no cover - CLI for operators
     p = argparse.ArgumentParser(description="Verify a Pluton TPM EK certificate chain in-process")
     p.add_argument("--ek-cert", required=True)
     p.add_argument("--device-ekica", required=True)
-    p.add_argument("--tpm-ek-public-pem")
+    p.add_argument("--tpm-ek-public-pem", help="EK public key: PEM, DER SPKI, or TPM2B_PUBLIC (03_ek_public.pem is TPM2B_PUBLIC)")
     p.add_argument("--trust-dir", default=PLUTON_TRUST_DIR)
     a = p.parse_args()
     r = verify_pluton_ek(a.ek_cert, a.device_ekica, a.tpm_ek_public_pem, a.trust_dir)

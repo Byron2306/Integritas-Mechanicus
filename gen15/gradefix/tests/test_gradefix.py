@@ -458,6 +458,132 @@ class TestCapture(unittest.TestCase):
         self.assertEqual(r["reason"], "pluton_ek_certificate_verification_failed")
         self.assertTrue(r["present"])
 
+# ---------------------------------------------------------------- real Lenovo EK (public material)
+# Fixtures in tests/fixtures/lenovo-ek are PUBLIC data copied read-only from the Lenovo:
+#   ek-cert-0x01c00002.der   NV 0x01c00002 EK certificate (DER)
+#   device-ekica.der         NV 0x01c00100 DEVICE EKICA (DER)
+#   ek-public.tpm2b          03_ek_public.pem content: tpm2 readpublic default = TPM2B_PUBLIC
+#   ek-public.spki.pem.txt   tpm2 readpublic -f pem output for the same EK
+#   trust/*.crt              the pinned official Pluton CA certificates (PEM content)
+FIX = HERE / "fixtures" / "lenovo-ek"
+
+
+def _tpm2b_rsa(modulus: int, exponent: int = 0) -> bytes:
+    body = (
+        (0x0001).to_bytes(2, "big") + (0x000B).to_bytes(2, "big") + (0x000300B2).to_bytes(4, "big")
+        + (32).to_bytes(2, "big") + bytes(32)
+        + (0x0006).to_bytes(2, "big") + (128).to_bytes(2, "big") + (0x0043).to_bytes(2, "big")
+        + (0x0010).to_bytes(2, "big") + (2048).to_bytes(2, "big") + exponent.to_bytes(4, "big")
+    )
+    n = modulus.to_bytes((modulus.bit_length() + 7) // 8, "big")
+    body += len(n).to_bytes(2, "big") + n
+    return len(body).to_bytes(2, "big") + body
+
+
+class TestEkPublicFormats(unittest.TestCase):
+    def setUp(self):
+        self.c = Chain()
+        self.args = (_der(self.c.ek), [_der(self.c.ica), _pem(self.c.fac), _pem(self.c.pol)], _pem(self.c.root))
+
+    def test_synthetic_tpm2b_public_matches(self):
+        blob = _tpm2b_rsa(self.c.k_ek.public_key().public_numbers().n)
+        key, fmt = tec.load_tpm_ek_public(blob)
+        self.assertEqual(fmt, "tpm2b_public")
+        r = tec.verify_ek_chain(*self.args, tpm_ek_public_pem=blob)
+        self.assertTrue(r["spki_match"], r)
+        self.assertEqual(r["reason"], "ok")
+
+    def test_synthetic_tpm2b_public_other_key_fails_closed(self):
+        other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        r = tec.verify_ek_chain(*self.args, tpm_ek_public_pem=_tpm2b_rsa(other.public_key().public_numbers().n))
+        self.assertFalse(r["spki_match"])
+        self.assertEqual(r["reason"], "ek_certificate_spki_mismatch")
+
+    def test_der_spki_matches(self):
+        der = self.c.k_ek.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        r = tec.verify_ek_chain(*self.args, tpm_ek_public_pem=der)
+        self.assertTrue(r["spki_match"], r)
+        self.assertEqual(r["tpm_ek_public_format"], "der")
+
+    def test_truncated_and_garbage_fail_closed(self):
+        blob = _tpm2b_rsa(self.c.k_ek.public_key().public_numbers().n)
+        for bad in (blob[:-5], b"\x00\x05hello", b"", b"-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"):
+            r = tec.verify_ek_chain(*self.args, tpm_ek_public_pem=bad)
+            self.assertFalse(r["spki_match"], bad)
+            self.assertEqual(r["reason"], "tpm_ek_public_unparseable", r)
+
+    def test_ecc_tpm2b_public(self):
+        k = ec.generate_private_key(ec.SECP256R1()).public_key().public_numbers()
+        body = (
+            (0x0023).to_bytes(2, "big") + (0x000B).to_bytes(2, "big") + (0x000300B2).to_bytes(4, "big")
+            + (0).to_bytes(2, "big")
+            + (0x0010).to_bytes(2, "big") + (0x0010).to_bytes(2, "big")
+            + (0x0003).to_bytes(2, "big") + (0x0010).to_bytes(2, "big")
+            + (32).to_bytes(2, "big") + k.x.to_bytes(32, "big")
+            + (32).to_bytes(2, "big") + k.y.to_bytes(32, "big")
+        )
+        key, fmt = tec.load_tpm_ek_public(len(body).to_bytes(2, "big") + body)
+        self.assertEqual(fmt, "tpm2b_public")
+        self.assertEqual((key.public_numbers().x, key.public_numbers().y), (k.x, k.y))
+
+
+@unittest.skipUnless((FIX / "ek-cert-0x01c00002.der").is_file(), "real Lenovo EK fixtures missing")
+class TestRealLenovoEkPublic(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The repo ignores *.pem, so the PEM fixtures are stored with other suffixes
+        # and copied under the names the verifier expects.
+        cls._tmp = tempfile.TemporaryDirectory()
+        d = Path(cls._tmp.name)
+        cls.trust = d / "trust"
+        cls.trust.mkdir()
+        for name in (tec.PLUTON_ROOT, tec.PLUTON_POLICY, tec.PLUTON_FACTORY):
+            (cls.trust / name).write_bytes((FIX / "trust" / (name[:-4] + ".crt")).read_bytes())
+        cls.pem = d / "ek-public.pem"
+        cls.pem.write_bytes((FIX / "ek-public.spki.pem.txt").read_bytes())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def _call(self, pub_path):
+        return tec.verify_pluton_ek(str(FIX / "ek-cert-0x01c00002.der"), str(FIX / "device-ekica.der"),
+                                    str(pub_path) if pub_path else None, str(self.trust))
+
+    def _v(self, pub):
+        if pub == "ek-public.pem":
+            return self._call(self.pem)
+        return self._call(FIX / pub if pub else None)
+
+    def test_real_tpm2b_public_matches_certificate(self):
+        blob = (FIX / "ek-public.tpm2b").read_bytes()
+        self.assertNotIn(b"-----BEGIN", blob)
+        r = self._v("ek-public.tpm2b")
+        self.assertTrue(r["chain_verified"], r)
+        self.assertTrue(r["spki_match"], r)
+        self.assertEqual(r["tpm_ek_public_format"], "tpm2b_public")
+        self.assertEqual(r["reason"], "ok")
+        self.assertEqual(r["tpm_ek_spki_sha256"], r["leaf_spki_sha256"])
+
+    def test_real_pem_matches_certificate_and_tpm2b(self):
+        rp = self._v("ek-public.pem")
+        rb = self._v("ek-public.tpm2b")
+        self.assertTrue(rp["spki_match"], rp)
+        self.assertEqual(rp["tpm_ek_public_format"], "pem")
+        self.assertEqual(rp["tpm_ek_spki_sha256"], rb["tpm_ek_spki_sha256"])
+
+    def test_real_tampered_tpm2b_fails_closed(self):
+        blob = bytearray((FIX / "ek-public.tpm2b").read_bytes())
+        blob[-1] ^= 0x01
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "ek.tpm2b"
+            p.write_bytes(bytes(blob))
+            r = tec.verify_pluton_ek(str(FIX / "ek-cert-0x01c00002.der"), str(FIX / "device-ekica.der"),
+                                     str(p), str(self.trust))
+        self.assertTrue(r["chain_verified"])
+        self.assertFalse(r["spki_match"])
+        self.assertEqual(r["reason"], "ek_certificate_spki_mismatch")
+
 
 if __name__ == "__main__":
     unittest.main()
