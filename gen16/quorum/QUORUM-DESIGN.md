@@ -155,3 +155,21 @@ counts and never vetoes.
 7. Shadow mode: grader computes the quorum outcome next to the gen15 result for ≥ 7 days, then enforce.
 
 See COST.md for cost and the CF leaf budget.
+
+
+## 10. Notes from the reference implementation
+
+* host.ak_pub_b64 (TPM2B_PUBLIC) is carried as host.ak_pub_pem (SubjectPublicKeyInfo PEM from tpm2_readpublic -f pem,
+  pinned by every witness at enrollment); ak_pub_sha256 = sha256 of that PEM text. Quote signatures are accepted as DER
+  or raw r||s (P-256) and RSASSA-SHA256.
+* Canonical JSON must sort keys by Unicode code point (Python's order). The CF reference does this explicitly; a test
+  checks Python/JS digest parity on non-BMP and U+2028 keys/values.
+* cf never signs a reject: a failed check returns an unsigned refusal and spends no leaf. Its "no vote" already blocks
+  admission green (acer required, 3-of-4). acer/hf/gh do sign rejects, which veto.
+* A vote with decision approve and any failed check is invalid (not counted, not a veto).
+* Policies are validated before grading: 2 ≤ k ≤ n, required ≤ k, key_id = sha256(public key), min domains reachable.
+* SLH-DSA and HSS verifiers are injected into grade_quorum(); without them those votes are invalid
+  (scheme_unavailable) — never silently accepted.
+* arda-pq-witnesses (public) already has environments arda-gen14-permit-authority, arda-pq-enrollment, arda-pq-review,
+  arda-rekor-signing, arda-release-authority, arda-release-authority-enrollment; the draft uses two new ones
+  (arda-quorum-routine, arda-quorum-admission) so quorum keys are not shared with permit/release keys.
