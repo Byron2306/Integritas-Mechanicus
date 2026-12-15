@@ -601,6 +601,10 @@ class Phase4LiveAttestationService:
                 "ak_public_b64": ak_pub_b64,
                 "ek_public_b64": ek_pub_b64,
                 "silicon_signed": bool(tpm_quote_b64),
+                # gen16: boot id, AK TPM2B_PUBLIC + name for request_digest v2 and the verifier's own checks.
+                "boot_id": self._read_boot_id(),
+                "ak_public_tpm2b_b64": self._b64_file(os.path.join(evidence_dir, "ak", "ak.pub")) if os.path.exists(os.path.join(evidence_dir, "ak", "ak.pub")) else "",
+                "ak_name": open(os.path.join(evidence_dir, "ak", "ak.name"), "rb").read().hex() if os.path.exists(os.path.join(evidence_dir, "ak", "ak.name")) else None,
             },
             "tpm_identity": {
                 "manufacturer": tpm_identity.get("manufacturer"),

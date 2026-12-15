@@ -101,3 +101,79 @@ def gen16_policy_dict(**overrides) -> dict:
     raw = json.loads((ROOT / "policy" / "pcr-policy-gen16.json").read_text())
     raw.update(overrides)
     return raw
+
+
+def stub_web_frameworks():
+    """Minimal fastapi/pydantic stand-ins so the verifier service module imports where they are not installed."""
+    try:
+        import fastapi  # noqa: F401
+        import pydantic  # noqa: F401
+        return
+    except ImportError:
+        pass
+    fa = types.ModuleType("fastapi")
+
+    class HTTPException(Exception):
+        def __init__(self, status_code=500, detail=None):
+            super().__init__(detail)
+            self.status_code = status_code
+            self.detail = detail
+
+    class FastAPI:
+        def __init__(self, *a, **k):
+            pass
+
+        def _decorator(self, *a, **k):
+            return lambda fn: fn
+
+        get = post = _decorator
+
+    fa.FastAPI, fa.HTTPException = FastAPI, HTTPException
+    pd = types.ModuleType("pydantic")
+
+    class BaseModel:
+        def __init__(self, **data):
+            for klass in reversed(type(self).__mro__):
+                for key, value in vars(klass).items():
+                    if not key.startswith("_") and not callable(value) and not isinstance(value, property):
+                        setattr(self, key, value)
+            for key, value in data.items():
+                setattr(self, key, value)
+
+    pd.BaseModel = BaseModel
+    pd.Field = lambda default=None, **k: default
+    sys.modules["fastapi"], sys.modules["pydantic"] = fa, pd
+
+
+def stub_os_enforcement(gate_factory=None):
+    module = types.ModuleType("backend.services.os_enforcement_service")
+
+    class OsEnforcementService:
+        def __init__(self, arm=False):
+            pass
+
+        def evaluate_phase4_attestation_gate(self, *args, **kwargs):
+            return gate_factory(*args, **kwargs) if gate_factory else {}
+
+        def shutdown(self):
+            pass
+
+    module.OsEnforcementService = OsEnforcementService
+    _ensure_pkg("backend")
+    _ensure_pkg("backend.services")
+    sys.modules["backend.services.os_enforcement_service"] = module
+    return module
+
+
+def support_modules():
+    load("tpm_ek_chain", SRC / "tpm_ek_chain.py")
+    load("tpm_quote_verify", PATCHED / "tpm_quote_verify.py")
+    return load("verdict_evidence", PATCHED / "verdict_evidence.py")
+
+
+def verifier_service(gate_factory=None):
+    stub_web_frameworks()
+    stub_os_enforcement(gate_factory)
+    gate()
+    support_modules()
+    return load("arda_phase4_verifier_service", PATCHED / "arda_phase4_verifier_service.py")
