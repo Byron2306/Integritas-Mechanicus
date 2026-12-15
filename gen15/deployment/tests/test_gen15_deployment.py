@@ -69,8 +69,10 @@ class TemplateTests(unittest.TestCase):
             f.write_bytes(Path(G15_AUTH).read_bytes())
             subprocess.run(["patch", "-R", "-s", str(f), str(patch_file)], check=True)
             self.assertEqual(hashlib.sha256(f.read_bytes()).hexdigest(), mk.GEN12_AUTHORITY_SHA)
-        self.assertEqual(hashlib.sha256(Path(SRC_AUTH).read_bytes()).hexdigest(), mk.GEN12_AUTHORITY_SHA,
-                         "live src authority is no longer the gen12 one (was g15-71 installed?)")
+        live = hashlib.sha256(Path(SRC_AUTH).read_bytes()).hexdigest()
+        # Before g15-71 the live src authority is the gen12 one; after a successful install it is the gen15 overlay.
+        self.assertIn(live, (mk.GEN12_AUTHORITY_SHA, mk.GEN15_AUTHORITY_SHA),
+                      "live src authority is neither the pinned gen12 authority nor the pinned gen15 overlay")
 
     def test_loader_accepts_signed_gen15_payload(self):
         sys.path.insert(0, str(RUNTIME))
@@ -113,8 +115,23 @@ class AuthorityTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.g12 = load("auth_g12", SRC_AUTH)
+        # The gen12 authority is rebuilt from the pinned gen15 release authority by reversing the overlay patch, so
+        # these checks do not depend on whether g15-71 has replaced the live src authority.
+        cls.td = tempfile.TemporaryDirectory()
+        g12_path = Path(cls.td.name) / "arda_bpf_authority.gen12.py"
+        g12_path.write_bytes(Path(G15_AUTH).read_bytes())
+        subprocess.run(["patch", "-R", "-s", str(g12_path),
+                        str(DEP.parent / "release-overlay/arda_bpf_authority.gen15.patch")], check=True)
+        if hashlib.sha256(g12_path.read_bytes()).hexdigest() != mk.GEN12_AUTHORITY_SHA:
+            raise AssertionError("rebuilt gen12 authority does not match the pinned gen12 hash")
+        cls.g12 = load("auth_g12", g12_path)
         cls.g15 = load("auth_g15", G15_AUTH)
+        cls.live_sha = hashlib.sha256(Path(SRC_AUTH).read_bytes()).hexdigest()
+        cls.live = load("auth_live", SRC_AUTH)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.td.cleanup()
 
     def run_case(self, mod, prog_maps, pinned_gen15):
         ids = {n: 100 + i for i, n in enumerate(ARDA9 + G15P)}
@@ -137,6 +154,7 @@ class AuthorityTests(unittest.TestCase):
     def test_gen12_program(self):
         maps = [n for n in ARDA9 if n != "verity_identity_map"]
         self.assertTrue(self.run_case(self.g12, maps, False)["verified"])
+        self.assertTrue(self.run_case(self.live, maps, False)["verified"], "live src authority must recognise the gen12 program")
         e = self.run_case(self.g15, maps, False)
         self.assertTrue(e["verified"])
         self.assertEqual(e["program_generation"], "gen14")
@@ -144,6 +162,13 @@ class AuthorityTests(unittest.TestCase):
     def test_gen15_only_boot(self):
         maps = ARDA9 + G15P
         self.assertFalse(self.run_case(self.g12, maps, True)["verified"], "gen12 authority must reject (blocker)")
+        if self.live_sha == mk.GEN12_AUTHORITY_SHA:  # pre-install: live src is the gen12 authority
+            self.assertFalse(self.run_case(self.live, maps, True)["verified"], "live gen12 authority must reject (blocker)")
+        else:  # post-install: live src must be exactly the gen15 overlay and accept the gen15 program
+            self.assertEqual(self.live_sha, mk.GEN15_AUTHORITY_SHA, "live src authority is neither pinned authority")
+            e_live = self.run_case(self.live, maps, True)
+            self.assertTrue(e_live["verified"], "installed gen15 overlay must accept the gen15 program")
+            self.assertEqual(e_live["program_generation"], "gen15")
         e = self.run_case(self.g15, maps, True)
         self.assertTrue(e["verified"])
         self.assertEqual(e["program_generation"], "gen15")

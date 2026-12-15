@@ -1,0 +1,12 @@
+current profile envelope (for rollback notes):
+   /var/lib/arda/deployment-staging/gen12-r13-073b99a8-b8346235bac9a2a9/deployment.signed.json
+reusing identical staged envelope /var/lib/arda/deployment-staging/gen15-r13-073b99a8-da51fbba0aa578ab/deployment.signed.json
+OK signature 22403d6a4dd3e812672dda4f4d4f132d9548bcdad2825e79ce87da3a68b4264a gen 15
+OK tree REUSED 564 files /usr/lib/arda/releases/gen15-boot-r1
+OK candidate deployment da51fbba0aa578ab9e1d1545a4e9469b gen 15 ledger-row-state active expires 2027-01-13 23:26 SAST sha 22403d6a4dd3e812672dda4f4d4f132d9548bcdad2825e79ce87da3a68b4264a
+OK src authority accepts gen15 + gen14
+deployment_envelope: /var/lib/arda/deployment-staging/gen12-r13-073b99a8-b8346235bac9a2a9/deployment.signed.json -> /var/lib/arda/deployment-staging/gen15-r13-073b99a8-da51fbba0aa578ab/deployment.signed.json
+OK /etc/arda/production-profile.json deployment da51fbba0aa578ab9e1d1545a4e9469b gen 15 ledger-row-state active expires 2027-01-13 23:26 SAST sha 22403d6a4dd3e812672dda4f4d4f132d9548bcdad2825e79ce87da3a68b4264a
+installed (effective at next boot; nothing reloaded or restarted).
+rollback: sudo bash /home/byron/arda-foedus-gen14-work/gen15/deployment/g15-71-install-gen15-boot.sh --rollback 20261214T233037
+  (= cp -a /etc/arda/production-profile.json.bak-g15deploy-20261214T233037 /etc/arda/production-profile.json; cp -a /usr/lib/arda/src/arda_os/backend/services/arda_bpf_authority.py.bak-g15deploy-20261214T233037 /usr/lib/arda/src/arda_os/backend/services/arda_bpf_authority.py; remove /etc/systemd/system/arda-ring0.service.d/99z-gen15-boot.conf)

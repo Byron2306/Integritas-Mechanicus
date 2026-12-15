@@ -1,0 +1,26 @@
+{
+  "boot_id": "e2553048-5ea6-4429-8ece-65e7460f7c48",
+  "link_id": 3,
+  "map_ids": {
+    "active_generation_map": 17,
+    "concordia_dig_work": 12,
+    "deny_count": 15,
+    "foedus_deny_stats": 25,
+    "foedus_enrolment_map": 24,
+    "foedus_projection_map": 22,
+    "foedus_task_identity_map": 23,
+    "harmony_map": 13,
+    "last_deny_event_map": 21,
+    "lockdown_map": 20,
+    "measured_exec_map": 18,
+    "policy_state_map": 19,
+    "state_map": 14,
+    "verity_identity_map": 16
+  },
+  "program_generation": "gen15",
+  "program_id": 32,
+  "program_tag": "99e8357d76c201ef",
+  "reason": "kernel_link_and_map_identity_verified",
+  "transaction_id": "9d429e8538b14e5fbc8427304b4b5f9b",
+  "verified": true
+}

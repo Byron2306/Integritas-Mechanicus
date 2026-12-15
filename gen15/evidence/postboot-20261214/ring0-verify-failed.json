@@ -1,0 +1,221 @@
+{
+  "note": "arda-ring0-verify failures on boot e2553048, verifier run from gen12-link-r1 via drop-in 99-gen12-coordinated.conf; journal prefix stripped",
+  "runs": [
+    {
+      "exit": "1/FAILURE",
+      "result_at_sast": "23:34:28",
+      "started_sast": "Dec 14 23:34:23",
+      "verifier": {
+        "attempts": 20,
+        "evidence": {
+          "attachment": {
+            "link_id": null,
+            "map_ids": {
+              "active_generation_map": 17,
+              "deny_count": 15,
+              "harmony_map": 13,
+              "last_deny_event_map": 21,
+              "lockdown_map": 20,
+              "measured_exec_map": 18,
+              "policy_state_map": 19,
+              "state_map": 14,
+              "verity_identity_map": 16
+            },
+            "program_id": null,
+            "program_tag": null,
+            "reason": "no_matching_live_arda_attachment",
+            "verified": false
+          },
+          "restored_state": {
+            "active_generation": 15,
+            "checks": {
+              "active_generation_bound": true,
+              "policy_generation_bound": true,
+              "policy_state_present": true,
+              "redline_count_bound": true,
+              "redline_presence_flag": true,
+              "scoped_strict_mode": true
+            },
+            "ok": true,
+            "policy_state": {
+              "generation_hash_prefix": 13745055897814023361,
+              "projection_flags": 1,
+              "redline_rule_count": 7
+            },
+            "receipt": {
+              "active_generation": {
+                "cgroup_kernel_id": 3260,
+                "generation": 15
+              },
+              "boot_id": "e2553048-5ea6-4429-8ece-65e7460f7c48",
+              "current_cgroup_kernel_id": 3260,
+              "deployment_sha256": "22403d6a4dd3e812672dda4f4d4f132d9548bcdad2825e79ce87da3a68b4264a",
+              "enforcement_mode": "scoped_strict",
+              "generation": 15,
+              "manifest_id": "measured-8cd67a5bd32a47cc9cfe98f2e705c399",
+              "measured_exec_count": 137,
+              "ok": true,
+              "policy_generation": "ARDA-POLICY-V1@1.1.0",
+              "policy_state": {
+                "generation_hash_prefix": 13745055897814023361,
+                "projection_flags": 1,
+                "redline_rule_count": 7
+              },
+              "redline_rule_count": 7,
+              "scope_path": "/sys/fs/cgroup/system.slice/arda-ring0.service",
+              "source_cgroup_kernel_id": 3260,
+              "transaction_id": "b669723306da44a39c8026c581be4694",
+              "verity_identity_count": 137
+            },
+            "state_value": 3
+          }
+        },
+        "ok": false
+      }
+    },
+    {
+      "exit": "1/FAILURE",
+      "result_at_sast": "23:36:42",
+      "started_sast": "Dec 14 23:36:36",
+      "verifier": {
+        "attempts": 20,
+        "evidence": {
+          "attachment": {
+            "link_id": null,
+            "map_ids": {
+              "active_generation_map": 17,
+              "deny_count": 15,
+              "harmony_map": 13,
+              "last_deny_event_map": 21,
+              "lockdown_map": 20,
+              "measured_exec_map": 18,
+              "policy_state_map": 19,
+              "state_map": 14,
+              "verity_identity_map": 16
+            },
+            "program_id": null,
+            "program_tag": null,
+            "reason": "no_matching_live_arda_attachment",
+            "verified": false
+          },
+          "restored_state": {
+            "active_generation": 15,
+            "checks": {
+              "active_generation_bound": true,
+              "policy_generation_bound": true,
+              "policy_state_present": true,
+              "redline_count_bound": true,
+              "redline_presence_flag": true,
+              "scoped_strict_mode": true
+            },
+            "ok": true,
+            "policy_state": {
+              "generation_hash_prefix": 13745055897814023361,
+              "projection_flags": 1,
+              "redline_rule_count": 7
+            },
+            "receipt": {
+              "active_generation": {
+                "cgroup_kernel_id": 3260,
+                "generation": 15
+              },
+              "boot_id": "e2553048-5ea6-4429-8ece-65e7460f7c48",
+              "current_cgroup_kernel_id": 3260,
+              "deployment_sha256": "22403d6a4dd3e812672dda4f4d4f132d9548bcdad2825e79ce87da3a68b4264a",
+              "enforcement_mode": "scoped_strict",
+              "generation": 15,
+              "manifest_id": "measured-8cd67a5bd32a47cc9cfe98f2e705c399",
+              "measured_exec_count": 137,
+              "ok": true,
+              "policy_generation": "ARDA-POLICY-V1@1.1.0",
+              "policy_state": {
+                "generation_hash_prefix": 13745055897814023361,
+                "projection_flags": 1,
+                "redline_rule_count": 7
+              },
+              "redline_rule_count": 7,
+              "scope_path": "/sys/fs/cgroup/system.slice/arda-ring0.service",
+              "source_cgroup_kernel_id": 3260,
+              "transaction_id": "b669723306da44a39c8026c581be4694",
+              "verity_identity_count": 137
+            },
+            "state_value": 3
+          }
+        },
+        "ok": false
+      }
+    },
+    {
+      "exit": "1/FAILURE",
+      "result_at_sast": "23:41:46",
+      "started_sast": "Dec 14 23:41:40",
+      "verifier": {
+        "attempts": 20,
+        "evidence": {
+          "attachment": {
+            "link_id": null,
+            "map_ids": {
+              "active_generation_map": 17,
+              "deny_count": 15,
+              "harmony_map": 13,
+              "last_deny_event_map": 21,
+              "lockdown_map": 20,
+              "measured_exec_map": 18,
+              "policy_state_map": 19,
+              "state_map": 14,
+              "verity_identity_map": 16
+            },
+            "program_id": null,
+            "program_tag": null,
+            "reason": "no_matching_live_arda_attachment",
+            "verified": false
+          },
+          "restored_state": {
+            "active_generation": 15,
+            "checks": {
+              "active_generation_bound": true,
+              "policy_generation_bound": true,
+              "policy_state_present": true,
+              "redline_count_bound": true,
+              "redline_presence_flag": true,
+              "scoped_strict_mode": true
+            },
+            "ok": true,
+            "policy_state": {
+              "generation_hash_prefix": 13745055897814023361,
+              "projection_flags": 1,
+              "redline_rule_count": 7
+            },
+            "receipt": {
+              "active_generation": {
+                "cgroup_kernel_id": 3260,
+                "generation": 15
+              },
+              "boot_id": "e2553048-5ea6-4429-8ece-65e7460f7c48",
+              "current_cgroup_kernel_id": 3260,
+              "deployment_sha256": "22403d6a4dd3e812672dda4f4d4f132d9548bcdad2825e79ce87da3a68b4264a",
+              "enforcement_mode": "scoped_strict",
+              "generation": 15,
+              "manifest_id": "measured-8cd67a5bd32a47cc9cfe98f2e705c399",
+              "measured_exec_count": 137,
+              "ok": true,
+              "policy_generation": "ARDA-POLICY-V1@1.1.0",
+              "policy_state": {
+                "generation_hash_prefix": 13745055897814023361,
+                "projection_flags": 1,
+                "redline_rule_count": 7
+              },
+              "redline_rule_count": 7,
+              "scope_path": "/sys/fs/cgroup/system.slice/arda-ring0.service",
+              "source_cgroup_kernel_id": 3260,
+              "transaction_id": "b669723306da44a39c8026c581be4694",
+              "verity_identity_count": 137
+            },
+            "state_value": 3
+          }
+        },
+        "ok": false
+      }
+    }
+  ]
+}

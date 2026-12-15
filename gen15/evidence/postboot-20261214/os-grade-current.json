@@ -1,0 +1,52 @@
+{
+  "boot_id": "e2553048-5ea6-4429-8ece-65e7460f7c48",
+  "evaluated_at": "2026-12-14T21:42:47.262969+00:00",
+  "grade": {
+    "active_generation": 15,
+    "active_manifest_id": "measured-8cd67a5bd32a47cc9cfe98f2e705c399",
+    "boundary": "hardware-rooted OS-grade production milestone",
+    "failures": [],
+    "hardware_checks": {
+      "efi_lockdown": true,
+      "manufacturer_rooted_tpm": true,
+      "remote_verifier_signed_fresh": true,
+      "required_pcrs_present": true,
+      "secure_boot_enabled": true,
+      "setup_mode_disabled": true,
+      "signed_verdict_green": true,
+      "signed_verdict_present": true,
+      "software_os_grade": true,
+      "software_state_bound": true,
+      "tpm_quote_verified": true,
+      "valinor_kernel": true
+    },
+    "hardware_rooted_os_grade": true,
+    "ok": true,
+    "remote_verifier_signed_fresh": true,
+    "signed_verdict_green": true,
+    "signed_verdict_present": true,
+    "software_checks": {
+      "active_measured_identity": true,
+      "authoritative_maps_present": true,
+      "bpf_authoritative": true,
+      "constitutional_redlines_present": true,
+      "fsverity_strict": true,
+      "live_scoped_strict": true,
+      "policy_projection_non_empty": true
+    },
+    "software_os_grade": true,
+    "verdict_age_seconds": 0.274954,
+    "verdict_path": "/var/lib/arda/verifier/latest-verdict.json",
+    "verifier_public_key": "/etc/arda/verifier/verifier-key.pub.pem",
+    "verifier_signature_error": null,
+    "verifier_signature_verified": true
+  },
+  "hardware_rooted_os_grade": true,
+  "pinned_key_path": "/etc/arda/verifier/verifier-key.pub.pem",
+  "pinned_key_sha256": "f962e15b9bb71b1d578d3828bbd9185c8434912c95897b8bd45857db5e5312f0",
+  "schema": "arda.valinor.os_grade.current.v1",
+  "status": "PASS",
+  "verdict_path": "/var/lib/arda/verifier/latest-verdict.json",
+  "verdict_sha256": "de65f70da04d5eed66280e4867ad0fa9e60ddc6172b56f678ecf84a024420a4f",
+  "verifier_key_id": "arda-lenovo-r13-20261015"
+}

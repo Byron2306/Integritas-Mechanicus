@@ -195,6 +195,11 @@ If arda-ring0-verify failed after a gen15 install, check that the verify drop-in
 the ring0 drop-in exists), then: sudo systemctl daemon-reload && sudo systemctl restart arda-ring0-verify &&
 sudo systemctl start arda-valinor-postboot.service. Never restart arda-ring0 itself.
 
+### D11 Results of the 14 Dec 2026 gen15 boot
+Recorded in gen15/evidence/POSTBOOT-RESULTS-20261214.md, with sanitized evidence copies in gen15/evidence/postboot-20261214/.
+Install stamp 20261214T233037, boot e2553048, gen15 scoped_strict with 137 measured execs. arda-ring0-verify failed until the
+hand-written verify drop-in (D10). After that: postboot exit 0, PCR 11 DCE0368A…, os-grade PASS, active_generation 15.
+
 ## E. Renewal
 The envelope lives at most 30 days (720 h). Expired = ring0 refuses at boot (deployment_profile_expired_or_future), exactly like the gen12
 envelope (r12c expires 13 Jan 2027 22:44 SAST). Renew with D3 (approved commit + enable), D4, D5, D7 before expiry.
