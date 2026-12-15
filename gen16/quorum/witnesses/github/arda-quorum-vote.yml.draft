@@ -1,0 +1,65 @@
+# REFERENCE ONLY - NOT ADDED TO ANY REPO, NOT RUN.
+# Intended path: Byron2306/arda-pq-witnesses/.github/workflows/arda-quorum-vote.yml
+# Stored here with a .draft suffix and outside .github/ so it can never trigger in Integritas-Mechanicus.
+#
+# Two environments (created by Byron, not by this branch):
+#   arda-quorum-routine   - no reviewer; deployment branch rule: main only
+#   arda-quorum-admission - required reviewer: Byron2306; wait timer 0; main only
+# Secret (per environment, name only): ARDA_QUORUM_GH_SIGNING_KEY (PEM). Never echoed; written to a 0600 temp file.
+name: arda-quorum-vote
+on:
+  workflow_dispatch:
+    inputs:
+      request_url:
+        description: "HTTPS URL of the arda.verdict_request.v16 JSON (e.g. a release asset or gist raw URL)"
+        required: true
+      request_digest:
+        description: "expected request_digest (64 hex)"
+        required: true
+      tier:
+        description: "routine | admission"
+        required: true
+        default: routine
+permissions:
+  contents: read
+concurrency:
+  group: quorum-vote-${{ inputs.request_digest }}
+  cancel-in-progress: false
+jobs:
+  vote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ inputs.tier == 'admission' && 'arda-quorum-admission' || 'arda-quorum-routine' }}
+    steps:
+      - name: Validate inputs
+        env:
+          DIGEST: ${{ inputs.request_digest }}
+          TIER: ${{ inputs.tier }}
+        run: |
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "bad digest"; exit 2; }
+          [[ "$TIER" == routine || "$TIER" == admission ]] || { echo "bad tier"; exit 2; }
+      - uses: actions/checkout@v4   # pin to a full commit sha before enabling
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5   # pin to a full commit sha before enabling
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r quorum/requirements.lock   # cryptography only
+      - name: Fetch request
+        env:
+          URL: ${{ inputs.request_url }}
+        run: curl -fsSL --max-filesize 262144 --proto '=https' "$URL" -o request.json
+      - name: Vote
+        env:
+          KEY: ${{ secrets.ARDA_QUORUM_GH_SIGNING_KEY }}
+          DIGEST: ${{ inputs.request_digest }}
+        run: |
+          umask 077; kf=$(mktemp); printf '%s' "$KEY" > "$kf"; unset KEY
+          python quorum/run_vote.py --request request.json --pins quorum/pins/quorum-pins.json \
+            --out vote.json --key-path "$kf" --seq "${{ github.run_id }}" --expected-request-digest "$DIGEST"
+          rm -f "$kf"
+      - uses: actions/upload-artifact@v4   # pin to a full commit sha before enabling
+        with:
+          name: vote-${{ inputs.request_digest }}
+          path: vote.json
+          retention-days: 30

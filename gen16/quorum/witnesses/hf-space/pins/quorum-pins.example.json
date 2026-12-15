@@ -1,0 +1,25 @@
+{
+ "_comment": "EXAMPLE pins for the HF reference route - placeholders, not real values. Fill from the enrolled AK (tpm2_readpublic -f pem), the approved baseline and the sha of the reviewed quorum policy.",
+ "witness": {
+  "witness_id": "hf",
+  "key_id": "<sha256 of the Space SLH-DSA public key>"
+ },
+ "pins": {
+  "ak_pub_pem": "<PEM>",
+  "baseline": {
+   "0": "<hex>",
+   "1": "<hex>",
+   "4": "<hex>",
+   "7": "<hex>",
+   "8": "<hex>",
+   "9": "<hex>",
+   "11": "<hex>"
+  },
+  "baseline_sha256": "<hex>",
+  "release_id": "gen16-boot-r1",
+  "boot_deployment_fields_sha256": "<hex>",
+  "enrollment_sha256": "<hex>",
+  "quorum_policy_sha256": "<hex>",
+  "ek_pub_sha256": "<hex>"
+ }
+}
