@@ -1,0 +1,3 @@
+fb05677845426c8a2bc6350433693d3f60fdf23ee974b1c15fa267c36e9b00fc  AMD_Pluton_Factory_DEVICE_EK_ICA_DFID0001.pem  (https://ftpm.amd.com/hsp/ica/0001-device.crt)
+ef3a5645e85c87823443194f5205ac590ea9d6b9b9ce06587491f95635f0ee59  Microsoft_Pluton_Policy_CA_A.pem  (http://www.microsoft.com/pkiops/certs/Microsoft%20Pluton%20Policy%20CA%20A.crt)
+32ab5fe7cb4396659fcb621ca14c6fb8fc2420f64050637d77e45a86c5d3916e  Microsoft_Pluton_Root_CA_2021.pem  (http://www.microsoft.com/pkiops/certs/Microsoft%20Pluton%20Root%20CA%202021.crt)

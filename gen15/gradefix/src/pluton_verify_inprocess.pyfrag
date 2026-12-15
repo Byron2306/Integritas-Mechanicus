@@ -1,0 +1,137 @@
+    def _verify_microsoft_pluton_nv_ek_certificate(
+        self,
+        *,
+        evidence_dir: str,
+        primary_ctx: str,
+        certificate_path: str,
+        nv_info_path: str,
+        nv_index: str,
+        manufacturer: str,
+    ) -> Dict[str, Any]:
+        """Verify a Microsoft Pluton EK certificate against live EK and pinned CA chain.
+
+        GEN15 gradefix gf-20: the chain and SPKI checks run in-process with
+        python-cryptography (backend.services.tpm_ek_chain). The previous
+        implementation exec'd /usr/bin/openssl, which the ARDA scoped_strict
+        BPF LSM denies with EPERM inside the post-boot cgroup: the post-boot
+        gate projects only REQUIRED_TOOLS plus python/env/bash into that
+        cgroup's measured-exec rows. Only the enrolled tpm2 multiplexer is
+        exec'd here. chain_verified is true only when the full chain to the
+        pinned Microsoft Pluton Root CA 2021 verifies AND the certificate's
+        public key equals the live TPM EK.
+        """
+
+        source = "microsoft_pluton_tpm_nv"
+        try:
+            from backend.services.tpm_ek_chain import (
+                PLUTON_FACTORY,
+                PLUTON_POLICY,
+                PLUTON_ROOT,
+                PLUTON_TRUST_DIR,
+                der_to_pem,
+                verify_pluton_ek,
+            )
+        except Exception as exc:  # module missing: same honest failure as before
+            return {
+                "present": True,
+                "source": source,
+                "nv_index": nv_index,
+                "manufacturer": manufacturer,
+                "certificate_path": certificate_path,
+                "nv_info_path": nv_info_path,
+                "reason": "pluton_ek_certificate_verification_failed",
+                "error": f"tpm_ek_chain unavailable: {exc}",
+                "spki_match": False,
+                "chain_verified": False,
+            }
+
+        ek_public_pem = os.path.join(evidence_dir, "03_pluton_ek_public.pem")
+        device_intermediate_der = os.path.join(evidence_dir, "03_pluton_device_ekica.der")
+        device_intermediate_pem = os.path.join(evidence_dir, "03_pluton_device_ekica.pem")
+        intermediates_pem = os.path.join(evidence_dir, "03_pluton_intermediates.pem")
+        factory_pem = os.path.join(PLUTON_TRUST_DIR, PLUTON_FACTORY)
+        policy_pem = os.path.join(PLUTON_TRUST_DIR, PLUTON_POLICY)
+        root_pem = os.path.join(PLUTON_TRUST_DIR, PLUTON_ROOT)
+
+        base: Dict[str, Any] = {
+            "present": True,
+            "source": source,
+            "nv_index": nv_index,
+            "manufacturer": manufacturer,
+            "certificate_path": certificate_path,
+            "certificate_sha256": (
+                self._sha256_file(certificate_path)
+                if os.path.exists(certificate_path)
+                else None
+            ),
+            "nv_info_path": nv_info_path,
+            "verification_engine": "python-cryptography-in-process",
+        }
+
+        try:
+            self._run(
+                self._tpm2_command(
+                    "readpublic",
+                    "-c",
+                    primary_ctx,
+                    "-f",
+                    "pem",
+                    "-o",
+                    ek_public_pem,
+                )
+            )
+
+            # TCG EK certificate-chain index. On the validated Lenovo
+            # Pluton platform this contains the DEVICE EKICA certificate.
+            self._capture_binary_nv_index("0x01c00100", device_intermediate_der)
+
+            with open(device_intermediate_der, "rb") as handle:
+                device_intermediate = handle.read()
+            with open(device_intermediate_pem, "wb") as handle:
+                handle.write(der_to_pem(device_intermediate))
+            with open(intermediates_pem, "wb") as out:
+                for path in (device_intermediate_pem, factory_pem, policy_pem):
+                    with open(path, "rb") as handle:
+                        data = handle.read()
+                    out.write(data)
+                    if not data.endswith(b"\n"):
+                        out.write(b"\n")
+
+            verdict = verify_pluton_ek(
+                certificate_path,
+                device_intermediate_der,
+                ek_public_pem,
+            )
+        except Exception as exc:
+            return {
+                **base,
+                "reason": "pluton_ek_certificate_verification_failed",
+                "error": str(exc),
+                "spki_match": False,
+                "chain_verified": False,
+            }
+
+        chain_ok = verdict.get("chain_verified") is True
+        spki_match = verdict.get("spki_match") is True
+        result: Dict[str, Any] = {
+            **base,
+            "ek_public_pem_path": ek_public_pem,
+            "device_intermediate_path": device_intermediate_der,
+            "factory_ca_path": factory_pem,
+            "policy_ca_path": policy_pem,
+            "root_path": root_pem,
+            "tpm_ek_spki_sha256": verdict.get("tpm_ek_spki_sha256"),
+            "certificate_spki_sha256": verdict.get("leaf_spki_sha256"),
+            "spki_match": spki_match,
+            "chain_verified": chain_ok and spki_match,
+            "chain_signature_verified": chain_ok,
+            "root_sha256": verdict.get("root_sha256"),
+            "chain": verdict.get("chain", []),
+            "verify_reason": verdict.get("reason"),
+        }
+        if not chain_ok:
+            result["reason"] = "pluton_ek_chain_verification_failed"
+        elif not spki_match:
+            result["reason"] = "pluton_ek_certificate_spki_mismatch"
+        return result
+
