@@ -116,6 +116,46 @@ def require_ek_chain_from_policy(policy_path: Path | None = None) -> bool:
     return payload.get("require_ek_chain_verified") is True
 
 
+def _resolve_ek_cert_name(ek, file_hashes, evidence_dir):
+    """Name of the EK certificate file inside the evidence directory.
+
+    The bundle 07_sovereign_attestation.json is assembled by
+    phase4_live_attestation._assemble_bundle, which copies only a summary of
+    ek_certificate (present, source, nv_index, manufacturer, certificate_sha256,
+    SPKI hashes, spki_match, chain_verified) and NOT certificate_path. So:
+      1. certificate_path, if the bundle carries it;
+      2. 03_tpm_identity.json in the same directory, only if that file is bound
+         by the bundle's file_hashes;
+      3. the capture's naming convention 03_ek_cert_<nv_index>.bin.
+    Returns (name or "", source/diagnostic). The caller still requires the file
+    to be listed in file_hashes and to match both that hash and certificate_sha256.
+    """
+    name = os.path.basename(str(ek.get("certificate_path") or ""))
+    if name:
+        return name, "bundle.certificate_path"
+    ident_path = evidence_dir / "03_tpm_identity.json"
+    if "03_tpm_identity.json" in file_hashes and ident_path.is_file():
+        try:
+            if _sha256_path(ident_path) == file_hashes["03_tpm_identity.json"]:
+                ident = _load_json(ident_path)
+                iek = ident.get("ek_certificate") or {}
+                name = os.path.basename(str(iek.get("certificate_path") or ""))
+                if name:
+                    return name, "03_tpm_identity.json"
+        except Exception:
+            pass
+    nv = str(ek.get("nv_index") or "")
+    if nv.startswith("0x") and nv[2:] and all(c in "0123456789abcdefABCDEF" for c in nv[2:]):
+        cand = f"03_ek_cert_{nv}.bin"
+        if cand in file_hashes:
+            return cand, "nv_index"
+    cands = sorted(n for n in file_hashes if n.startswith("03_ek_cert_") and ek.get("certificate_sha256")
+                   and file_hashes[n] == ek.get("certificate_sha256"))
+    if len(cands) == 1:
+        return cands[0], "file_hashes.certificate_sha256"
+    return "", "no certificate_path in bundle, no bound 03_tpm_identity.json, no nv_index match"
+
+
 def inspect_ek_chain_evidence(
     verifier_result: dict[str, Any],
     bundle_path: Path | None = None,
@@ -156,15 +196,24 @@ def inspect_ek_chain_evidence(
         out["reason"] = "unsupported_ek_source"
         return out
     evidence_dir = bundle_path.parent
-    cert_name = os.path.basename(str(ek.get("certificate_path") or ""))
+    cert_name, cert_source = _resolve_ek_cert_name(ek, file_hashes, evidence_dir)
+    out["ek_cert_name"] = cert_name
+    out["ek_cert_name_source"] = cert_source
+    if not cert_name:
+        out["reason"] = f"ek_certificate_file_unresolved:{cert_source} (bundle {bundle_path})"
+        return out
     for name in (cert_name, PLUTON_DEVICE_EKICA, PLUTON_EK_PUBLIC):
         path = evidence_dir / name
-        if not name or not path.is_file():
-            out["reason"] = f"evidence_file_missing:{name}"
+        if not path.is_file():
+            out["reason"] = f"evidence_file_missing:{path}"
             return out
         if file_hashes.get(name) != _sha256_path(path):
             out["reason"] = f"evidence_file_hash_mismatch:{name}"
             return out
+    cert_sha = ek.get("certificate_sha256")
+    if cert_sha and file_hashes.get(cert_name) != cert_sha:
+        out["reason"] = f"ek_certificate_sha256_mismatch:{cert_name}"
+        return out
     regrade = verify_pluton_ek(
         str(evidence_dir / cert_name),
         str(evidence_dir / PLUTON_DEVICE_EKICA),

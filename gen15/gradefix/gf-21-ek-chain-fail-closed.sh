@@ -10,12 +10,17 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 parse_mode "$@"
 if [[ $MODE == help ]]; then sed -n 2,8p "$0"; exit 0; fi
 gf_init gf-21 "$MODE"
-GF20_LIVE_SHA=160bbebb1529ad58dd917826a34e5fc87dab895380d5a91229f652e29a0d017a
+GF20_LIVE_SHA=b9102f3e517bc4ec732527f8c1cce35af917a9b518477a6cb3eb4c443a62a65c
+GF20_LIVE_SHA_V1=160bbebb1529ad58dd917826a34e5fc87dab895380d5a91229f652e29a0d017a
 
 verify() {
   local ok=0
   echo "--- gf-20 installed?"
-  expect_sha "$SVC/valinor_os_grade_live.py" "$GF20_LIVE_SHA" || { echo "REFUSE: run gf-20 first"; ok=1; }
+  if [[ -f "$SVC/valinor_os_grade_live.py" && "$(sha "$SVC/valinor_os_grade_live.py")" == "$GF20_LIVE_SHA_V1" ]]; then
+    echo "REFUSE: first gf-20 grader installed (cannot find the EK certificate in the bundle); run: sudo ./gf-20-ek-chain-inprocess.sh --upgrade"; ok=1
+  else
+    expect_sha "$SVC/valinor_os_grade_live.py" "$GF20_LIVE_SHA" || { echo "REFUSE: run gf-20 first"; ok=1; }
+  fi
   [[ -f "$SVC/tpm_ek_chain.py" ]] || { echo "REFUSE: tpm_ek_chain.py missing"; ok=1; }
   echo "--- latest capture"
   show_identity

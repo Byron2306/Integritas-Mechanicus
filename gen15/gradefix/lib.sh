@@ -217,6 +217,7 @@ parse_mode() { # sets MODE, ROLLBACK_DIR, NO_WAIT from "$@"
       --post-check) MODE=post ;;
       --rollback) MODE=rollback; if [[ $# -gt 1 && "$2" != --* ]]; then ROLLBACK_DIR="$2"; shift; fi ;;
       --no-wait) NO_WAIT=1 ;;
+      --upgrade) MODE=upgrade ;;
       -h|--help) MODE=help ;;
       *) echo "unknown argument: $1"; MODE=help ;;
     esac

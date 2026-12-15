@@ -1,0 +1,178 @@
+{
+  "protocol": "ARDA_CORONATION_v1",
+  "mirror_id": "ARDA-CORONATION-83B6B7A430DAAE3B",
+  "timestamp": "2026-12-15T00:49:06Z",
+  "boot_state": "LAWFUL_FULL",
+  "boot_measurement": {
+    "source": "linux_host_measurement_v1",
+    "secure_boot": {
+      "available": true,
+      "enabled": true,
+      "source": "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    },
+    "setup_mode": {
+      "available": true,
+      "enabled": false,
+      "source": "/sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    },
+    "lockdown": {
+      "available": true,
+      "value": "none [integrity] confidentiality",
+      "source": "/sys/kernel/security/lockdown"
+    },
+    "active_lsms": {
+      "available": true,
+      "value": "lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm",
+      "source": "/sys/kernel/security/lsm"
+    },
+    "kernel_cmdline": {
+      "available": true,
+      "value": "BOOT_IMAGE=/boot/vmlinuz-6.12.111-valinor root=UUID=91eaf260-6403-4c6a-99f7-48b1f0cb1439 ro quiet",
+      "source": "/proc/cmdline"
+    },
+    "kernel_release": {
+      "available": true,
+      "value": "6.12.111-valinor",
+      "source": "/proc/sys/kernel/osrelease"
+    },
+    "pcrs": {
+      "0": "a1686da80a7d5df0d21fc98f7133241ed6b1c37ecd870bc901f0e3a91783effd",
+      "1": "218d0a95a020670107b4d49bd2605e572c246b328d10e7747e3d08649f5a2c18",
+      "7": "c7ef23e209ab01a137b44fef055cb3f4fc5bb7e1773d5351f6e2f81b23536e76",
+      "11": "dce0368a731a95b811bca89db48318a0557098cd756f31068dd77d54f908a7f3"
+    },
+    "classification": "LAWFUL_FULL"
+  },
+  "principal": {
+    "type": "SOVEREIGN_SUBSTRATE",
+    "assent": "I attest that this evidence was produced by direct hardware interaction",
+    "machine_id": "<redacted>"
+  },
+  "tpm_pcr_quote": {
+    "nonce": "<redacted>",
+    "nonce_source": "locally_generated",
+    "pcr_selection": "sha256:0,1,7,11",
+    "pcr_values": {
+      "0": "a1686da80a7d5df0d21fc98f7133241ed6b1c37ecd870bc901f0e3a91783effd",
+      "1": "218d0a95a020670107b4d49bd2605e572c246b328d10e7747e3d08649f5a2c18",
+      "7": "c7ef23e209ab01a137b44fef055cb3f4fc5bb7e1773d5351f6e2f81b23536e76",
+      "11": "dce0368a731a95b811bca89db48318a0557098cd756f31068dd77d54f908a7f3"
+    },
+    "quote_blob_b64": "<redacted>",
+    "signature_blob_b64": "<redacted>",
+    "pcr_blob_b64": "<redacted>",
+    "ak_public_b64": "<redacted>",
+    "ek_public_b64": "<redacted>",
+    "silicon_signed": true
+  },
+  "tpm_identity": {
+    "manufacturer": "Microsoft (MSFT)",
+    "identity_chain_mode": "ek-certificate+createak",
+    "endorsement_primary": {
+      "public_sha256": "784f3afc11fd28e79f0a7f0c381b26f8501d399790793ce3cc8c6e193036dcc2",
+      "public_pem_b64": "<redacted>"
+    },
+    "attestation_key": {
+      "public_sha256": "162c87863833d2023fef1fed1f9238044df74181be15d5c13339e7e90d4216fb",
+      "public_pem_b64": "<redacted>"
+    },
+    "ek_certificate_present": true,
+    "ek_certificate": {
+      "present": true,
+      "source": "microsoft_pluton_tpm_nv",
+      "nv_index": "0x01c00002",
+      "manufacturer": "Microsoft (MSFT)",
+      "certificate_sha256": "ce6ee422b230ccfaf1fbee0248657f0948f6999bbc0e4ffea531e6d5b5cafeae",
+      "tpm_ek_spki_sha256": "ea32377295f9867a4562d9c3972fd260669e40f86c64c822aa18dbd28f5a593c",
+      "certificate_spki_sha256": "ea32377295f9867a4562d9c3972fd260669e40f86c64c822aa18dbd28f5a593c",
+      "spki_match": true,
+      "chain_verified": true
+    },
+    "ak_certified_by_ek": true,
+    "trust_note": "manufacturer-rooted identity available"
+  },
+  "software_state_binding": {
+    "available": true,
+    "bound": true,
+    "generation_db": "/var/lib/arda/projection/arda_measured_generation.sqlite3",
+    "pcr_index": 11,
+    "manifest_id": "measured-8cd67a5bd32a47cc9cfe98f2e705c399",
+    "generation": 15,
+    "node_id": "debian",
+    "manifest_digest": "sha256:9db1fea539da9c98ff9143bb7bcd1a974427000f8f5fea194aa0e9ee53efb8d1",
+    "policy_generation": "ARDA-POLICY-V1@1.1.0",
+    "policy_generation_digest": "c1bc17bf833fc0be6db8f494adda41701189b2741be5b975485009a5a1d48fbb",
+    "components": [
+      {
+        "label": "manifest_digest",
+        "pcr_index": 11,
+        "algorithm": "sha256",
+        "digest": "9db1fea539da9c98ff9143bb7bcd1a974427000f8f5fea194aa0e9ee53efb8d1"
+      },
+      {
+        "label": "policy_generation",
+        "pcr_index": 11,
+        "algorithm": "sha256",
+        "digest": "c1bc17bf833fc0be6db8f494adda41701189b2741be5b975485009a5a1d48fbb"
+      }
+    ],
+    "timestamp": "2026-12-15T00:49:06Z",
+    "boot_id": "e2553048-5ea6-4429-8ece-65e7460f7c48",
+    "pcr_before": {
+      "11": "dce0368a731a95b811bca89db48318a0557098cd756f31068dd77d54f908a7f3"
+    },
+    "pcr_after": {
+      "11": "dce0368a731a95b811bca89db48318a0557098cd756f31068dd77d54f908a7f3"
+    },
+    "operations": [],
+    "binding_reused": true,
+    "binding_state_path": "/var/lib/arda/attestation/state/pcr11_binding_state.json"
+  },
+  "ebpf_enforcement": {
+    "compiled": false,
+    "enforcement_result": "NOT_CAPTURED",
+    "lsm_active": "lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm"
+  },
+  "quote_verification": {
+    "ok": true,
+    "timestamp": "2026-12-15T00:49:06Z",
+    "tool": "/usr/bin/tpm2_checkquote",
+    "returncode": 0,
+    "stdout": "pcrs:\n  sha256:\n    0 : 0xA1686DA80A7D5DF0D21FC98F7133241ED6B1C37ECD870BC901F0E3A91783EFFD\n    1 : 0x218D0A95A020670107B4D49BD2605E572C246B328D10E7747E3D08649F5A2C18\n    7 : 0xC7EF23E209AB01A137B44FEF055CB3F4FC5BB7E1773D5351F6E2F81B23536E76\n    11: 0xDCE0368A731A95B811BCA89DB48318A0557098CD756F31068DD77D54F908A7F3\nsig: 5e9910b60cd3a1ddb898b0a32ca838c88f345ed0605746bd5407e833572abe026dd6aa0c6c1e7e29d017fc4d03fbfcfd6aaf4cb85542b0dfca719ed2fffa89b996468135701d202d7162466141ec7688822472913735b1d4b042192b61ea4a677376222dcb0e405e34b418d06b8e381e94ee73f3f1b182acc634e241749f5d241cd7e8dc32038a0bcf8badbde07ed4519705d1a43899fdb18ee726749ea6290552ed51087fd0ecb227523e5802a26bc967e0e80c8bb66bb164e34c3f114fdadf29902689d376dea39d073571af5bf2be1dbc54f5317226da218be3d415cf1b5c82737817116a53360cb7819e3459445ba2bb958781bf8c70f807d4a58c0dcea0",
+    "stderr": ""
+  },
+  "file_hashes": {
+    "01_tpm_handles_persistent.txt": "30cfb60ab27e1b0f5265672fd5cba81c54d9067dbe642cd3c09baa81659bb0f7",
+    "01_tpm_properties.json": "19a40c8bf08f9b967bc10f4c9d4a18080e1e356e183804fe83e322b56570243e",
+    "01_tpm_properties.txt": "9ff3f3b9cef3ecf5725627385be42b01731f0e8e27827ecc1df569573c4710aa",
+    "02_pcr11_after.txt": "7e0fd89a219231432cdf1f886f635e1c7cc3f00e5a235cfce1eaef723b5f1a93",
+    "02_pcr11_before.txt": "7e0fd89a219231432cdf1f886f635e1c7cc3f00e5a235cfce1eaef723b5f1a93",
+    "02_pcr11_extend_manifest_digest.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "02_pcr11_extend_policy_generation.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "02_pcr_raw.txt": "bb26d57ca9eb8b9e3e5e79e5591ab5d7cfbc3beec88351f8ee6ed9174b15a1e2",
+    "02_pcr_values.json": "1ff895f79ccda311262f800a6828be6955c6715fd35ac04bedba8008c75804a9",
+    "02_software_state_binding.json": "d0dd5e6745b2c0846802bc5783b1512423cca94cd43a8caa3708b70be18250c4",
+    "03_ak_creation_attest.err": "ba6c11f1fd351f01158a87b910946017e317606880fa559889fd6a6436845261",
+    "03_ak_public.pem": "162c87863833d2023fef1fed1f9238044df74181be15d5c13339e7e90d4216fb",
+    "03_ak_public.txt": "afcb6ec8200afca23c7b0be46085e73991528df511c0e133154badd95f6bd738",
+    "03_ek_cert_0x01c00002.bin": "ce6ee422b230ccfaf1fbee0248657f0948f6999bbc0e4ffea531e6d5b5cafeae",
+    "03_ek_nvreadpublic_0x01c00002.txt": "52288cec1b8a9e14f01ea6ab896031778ae1cfc04fcb54c8b1f9a3cf0b7fcb1b",
+    "03_ek_public.pem": "784f3afc11fd28e79f0a7f0c381b26f8501d399790793ce3cc8c6e193036dcc2",
+    "03_ek_public.txt": "446c30a86a69791021fbf3cb551cf1814f1b35cb162b54bd9b81ee28b3f3c19f",
+    "03_pluton_device_ekica.der": "fd919258424f782c02e2e990a9ed4d4f1fb300210da6f6e926bbd4471719551e",
+    "03_pluton_device_ekica.pem": "b33508e5f7de2f873e12c6a60a2a83a1f55de4427fcf8a2960a6ea2c5e50f546",
+    "03_pluton_ek_public.pem": "85399dc34845b3ca5e3717fe70fa292124a6e50d1de2ed7a8f1951ff92a57e2b",
+    "03_pluton_intermediates.pem": "5899ef89bd899ac0fab6ba999330cf6cbaf782e86cbb7075c2ed033ec4756fcf",
+    "03_tpm_identity.json": "da43cc2535cc9b7618312d53774e5e0fcbff181e43a98b92e60c865c99d88e4e",
+    "04_quote.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "04_quote_metadata.json": "b0ee3052e5a59aedba62e1ac8c232626d3b5d94010c4c1115838990dde30d0c1",
+    "04_quote_nonce.txt": "96f61903ba40a47d1731bf8bfb81a737d5b5faefe4355ebd64f547f7ec8a0783",
+    "04_tpm_quote.bin": "41214dd585a3f5610369b972a4cde16bc24c81c74831dfa6cd282540ec97e129",
+    "04_tpm_quote_pcrs.bin": "ed3bebc468024dc1cdb1e548a75c777cedc97bc762ed1595e7a1eddb45bac8fd",
+    "04_tpm_quote_sig.bin": "66f99c4dc76f100e082bb758bdb1921bde6d89635ba0ef1dc9a0d1b23c914f8a",
+    "08_quote_verification.json": "dbfa4cc723079004b13c2e2d47842b8b7a7b89a44bf2dddd9d2f344e19d95fd7",
+    "09_attestation_envelope.json": "8616d99269c84cb98300fd8cfb50871ac6d3ab7093d0d69e4e164f5fd5d50e36"
+  },
+  "chain_hash": "83b6b7a430daae3b37e5179ea66c1bc8ae64e6305bc4d6a42b396cb650729194",
+  "_fixture_note": "Redacted copy of /var/lib/arda/attestation/latest/07_sovereign_attestation.json (capture 2026-12-15T00:49:06Z): quote/signature/PCR blobs, nonce, public key blobs and machine_id replaced. file_hashes, chain_hash and tpm_identity.ek_certificate are unchanged."
+}

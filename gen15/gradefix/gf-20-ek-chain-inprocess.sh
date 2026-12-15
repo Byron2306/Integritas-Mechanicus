@@ -14,7 +14,7 @@
 #   backend/services/valinor_os_grade.py        ek_chain advisory / fail-closed switch
 #   backend/services/valinor_os_grade_live.py   grader re-verifies the captured chain in-process
 # Grade stays exactly as today (advisory) until gf-21 writes /etc/arda/os-grade-policy.json.
-#   sudo ./gf-20-ek-chain-inprocess.sh --verify-only | --dry-run | --apply [--no-wait] | --post-check | --rollback [LOGDIR]
+#   sudo ./gf-20-ek-chain-inprocess.sh --verify-only | --dry-run | --apply [--no-wait] | --upgrade | --post-check | --rollback [LOGDIR]
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 parse_mode "$@"
 if [[ $MODE == help ]]; then sed -n 2,19p "$0"; exit 0; fi
@@ -29,19 +29,36 @@ declare -A POST=(
   [tpm_ek_chain.py]=028973b242af58819147aa9f3a713f87946acc9344f8ee4690ee8338bbf817d8
   [phase4_live_attestation.py]=76fb3fd983623c3f86c2e5432a0e953d5c986399f3ec89b538dddb639c82677e
   [valinor_os_grade.py]=bc3df70f85b3b240cfa1af7a6deb3d451e5daad449bd6d7acd6e337e69b22492
+  [valinor_os_grade_live.py]=b9102f3e517bc4ec732527f8c1cce35af917a9b518477a6cb3eb4c443a62a65c
+)
+# first gf-20 post-images (installed 2026-12-15 02:48): grader looked for certificate_path in
+# 07_sovereign_attestation.json, which _assemble_bundle never writes -> "evidence_file_missing:".
+declare -A PREV=(
+  [tpm_ek_chain.py]=028973b242af58819147aa9f3a713f87946acc9344f8ee4690ee8338bbf817d8
+  [phase4_live_attestation.py]=76fb3fd983623c3f86c2e5432a0e953d5c986399f3ec89b538dddb639c82677e
+  [valinor_os_grade.py]=bc3df70f85b3b240cfa1af7a6deb3d451e5daad449bd6d7acd6e337e69b22492
   [valinor_os_grade_live.py]=160bbebb1529ad58dd917826a34e5fc87dab895380d5a91229f652e29a0d017a
 )
 ORDER=(tpm_ek_chain.py valinor_os_grade.py valinor_os_grade_live.py phase4_live_attestation.py)
 
-installed_state() { # prints pre|post|mixed
-  local n pre=0 post=0 tot=0
+installed_state() { # prints pre|prev|post|mixed
+  # post and prev share three files, so classify per file against each pinned set.
+  local n tot=0 is_pre is_prev is_post all_pre=1 all_prev=1 all_post=1 cur
   for n in "${ORDER[@]}"; do
-    tot=$((tot + 1))
-    if [[ -f "$SVC/$n" && "$(sha "$SVC/$n")" == "${POST[$n]}" ]]; then post=$((post + 1));
-    elif [[ $n == tpm_ek_chain.py && ! -e "$SVC/$n" ]]; then pre=$((pre + 1));
-    elif [[ -n "${PRE[$n]:-}" && -f "$SVC/$n" && "$(sha "$SVC/$n")" == "${PRE[$n]}" ]]; then pre=$((pre + 1)); fi
+    tot=$((tot + 1)); is_pre=0; is_prev=0; is_post=0
+    if [[ -f "$SVC/$n" ]]; then
+      cur="$(sha "$SVC/$n")"
+      [[ "$cur" == "${POST[$n]}" ]] && is_post=1
+      [[ "$cur" == "${PREV[$n]}" ]] && is_prev=1
+      [[ -n "${PRE[$n]:-}" && "$cur" == "${PRE[$n]}" ]] && is_pre=1
+    elif [[ $n == tpm_ek_chain.py ]]; then
+      is_pre=1
+    fi
+    (( is_pre )) || all_pre=0
+    (( is_prev )) || all_prev=0
+    (( is_post )) || all_post=0
   done
-  if (( post == tot )); then echo post; elif (( pre == tot )); then echo pre; else echo mixed; fi
+  if (( all_post )); then echo post; elif (( all_prev )); then echo prev; elif (( all_pre )); then echo pre; else echo mixed; fi
 }
 
 verify() {
@@ -55,7 +72,8 @@ verify() {
     not_measured "$SVC/$n" || ok=1
   done
   echo "install state: $(installed_state)"
-  [[ "$(installed_state)" != mixed ]] || { echo "REFUSE: live files are neither the pinned pre-images nor the post-images"; ok=1; }
+  [[ "$(installed_state)" != mixed ]] || { echo "REFUSE: live files are neither the pinned pre-images, the first gf-20 post-images, nor the current post-images"; ok=1; }
+  [[ "$(installed_state)" != prev ]] || echo "UPGRADE AVAILABLE: first gf-20 post-images installed -> sudo $0 --upgrade (snapshots first; rollback restores them)"
   echo "--- 3. python3 + cryptography (in-process, no exec)"
   /usr/bin/python3 -c 'import cryptography; print("cryptography", cryptography.__version__)' || ok=1
   echo "--- 4. trust anchors /etc/arda/trust/microsoft-pluton match the pinned official certificates"
@@ -111,15 +129,38 @@ PY
   echo "--- 7. grade preview with the new modules (nothing installed)"
   python3 -B "$GF_DIR/gf_preview.py" --policy advisory || { echo "advisory preview NOT ok"; ok=1; }
   python3 -B "$GF_DIR/gf_preview.py" --policy strict || echo "(expected before the next capture: strict fails while the capture still says chain_verified=false; that is why gf-21 comes after gf-20 + one timer run)"
+  echo "--- 8. patched grader re-verification of the current evidence (read-only)"
+  grader_regrade_preview || ok=1
   echo "--- current capture"
   show_identity
   return $ok
+}
+
+grader_regrade_preview() {
+  python3 -B - "$GF_DIR/patched/valinor_os_grade_live.py" "$GF_DIR/patched/tpm_ek_chain.py" "$EVID/07_sovereign_attestation.json" /var/lib/arda/verifier/latest-verdict.json <<'PY'
+import importlib.util, json, os, sys
+from pathlib import Path
+sys.path.insert(0, os.environ.get("ARDA_SRC_ROOT", "/usr/lib/arda/src/arda_os"))
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path); m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m; spec.loader.exec_module(m); return m
+live = load("gf_live_preview", sys.argv[1])
+tec = load("backend.services.tpm_ek_chain", sys.argv[2])
+live.verify_pluton_ek = tec.verify_pluton_ek
+verdict = json.loads(Path(sys.argv[4]).read_text())
+r = live.inspect_ek_chain_evidence(verdict, Path(sys.argv[3]))
+print(json.dumps({k: r.get(k) for k in ("verified", "reason", "ek_cert_name", "ek_cert_name_source",
+      "capture_chain_verified", "regrade_chain_verified", "regrade_spki_match", "bundle_chain_hash",
+      "verdict_chain_hash")}, indent=1))
+raise SystemExit(0 if r.get("verified") is True else 1)
+PY
 }
 
 apply() {
   need_root
   [[ -e "$GRADE_POLICY" ]] && echo "note: $GRADE_POLICY exists: $(cat "$GRADE_POLICY")"
   if [[ "$(installed_state)" == post ]]; then echo "already installed"; post_checks gf-20-already; return 0; fi
+  if [[ "$(installed_state)" == prev ]]; then echo "REFUSE: first gf-20 post-images installed; use --upgrade (snapshots first, rollback restores them)"; exit 1; fi
   verify
   wait_postboot_idle
   local n before
@@ -141,6 +182,39 @@ apply() {
   post_checks gf-20-after-capture
 }
 
+upgrade() {
+  need_root
+  local st n
+  st="$(installed_state)"
+  if [[ "$st" == post ]]; then echo "already on the current post-images"; post_checks gf-20-upgrade-already; return 0; fi
+  if [[ "$st" != prev ]]; then echo "REFUSE: --upgrade needs the first gf-20 post-images installed (state: $st)"; exit 1; fi
+  verify
+  wait_postboot_idle
+  for n in "${ORDER[@]}"; do snapshot "$SVC/$n"; done
+  state_set SNAPSHOT_DIR "$LOGDIR"
+  state_set UPGRADE_FROM prev
+  atomic_install "$GF_DIR/patched/valinor_os_grade_live.py" "$SVC/valinor_os_grade_live.py" 0644
+  for n in "${ORDER[@]}"; do expect_sha "$SVC/$n" "${POST[$n]}"; done
+  echo "--- import check (no bytecode written)"
+  if ! (cd "$ARDA_SRC" && PYTHONPATH="$ARDA_SRC" python3 -B -c 'import backend.services.tpm_ek_chain, backend.services.valinor_os_grade, backend.services.valinor_os_grade_live, backend.services.phase4_live_attestation; print("imports ok")'); then
+    echo "IMPORT FAILED -> automatic rollback to the first gf-20 post-images"; rollback_from "$LOGDIR"; exit 1
+  fi
+  echo "--- installed grader re-verification (read-only)"
+  (cd "$ARDA_SRC" && PYTHONPATH="$ARDA_SRC" python3 -B - <<'PY'
+import json
+from pathlib import Path
+from backend.services.valinor_os_grade_live import inspect_ek_chain_evidence
+v = json.loads(Path("/var/lib/arda/verifier/latest-verdict.json").read_text())
+r = inspect_ek_chain_evidence(v)
+print(json.dumps({k: r.get(k) for k in ("verified", "reason", "ek_cert_name", "ek_cert_name_source",
+      "capture_chain_verified", "regrade_chain_verified", "regrade_spki_match")}, indent=1))
+PY
+  ) || true
+  post_checks gf-20-upgraded
+  echo "note: the os-grade receipt updates on the next postboot timer run (every 5 min); arda-grade above reads the evidence directly."
+  echo "rollback of this upgrade (restores the first gf-20 post-images): sudo $0 --rollback $LOGDIR"
+}
+
 rollback_from() {
   local dir="$1" n
   for n in phase4_live_attestation.py valinor_os_grade_live.py valinor_os_grade.py tpm_ek_chain.py; do restore_from "$dir" "$SVC/$n"; done
@@ -155,6 +229,7 @@ case "$MODE" in
     echo "  atomically install them (tpm_ek_chain.py first) with mode 0644 root:root; import-check;"
     echo "  arda-grade/health/os-grade post-checks; wait for the next timer run; check the capture." ;;
   apply) apply ;;
+  upgrade) upgrade ;;
   post) show_identity; capture_ek_ok && echo "CAPTURE: EK chain + SPKI verified" || echo "CAPTURE: not verified"; post_checks gf-20-post ;;
   rollback)
     need_root

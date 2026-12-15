@@ -585,5 +585,134 @@ class TestRealLenovoEkPublic(unittest.TestCase):
         self.assertEqual(r["reason"], "ek_certificate_spki_mismatch")
 
 
+# ------------------------------------------------ regression: real bundle shape (2026-12-15)
+# _assemble_bundle copies only a summary of ek_certificate into 07_sovereign_attestation.json
+# (no certificate_path). The first gf-20 grader looked for certificate_path there and
+# reported "evidence_file_missing:" with an empty name.
+REAL_FIX = HERE / "fixtures" / "lenovo-ek"
+
+
+class TestBundleWithoutCertificatePath(unittest.TestCase):
+    def _build(self, d: Path, c: Chain, *, identity=True, nv="0x01c00002"):
+        c.write(d)
+        cert_name = f"03_ek_cert_{nv}.bin"
+        (d / cert_name).write_bytes(_der(c.ek))
+        (d / live.PLUTON_DEVICE_EKICA).write_bytes(_der(c.ica))
+        (d / live.PLUTON_EK_PUBLIC).write_bytes(c.ek_pub_pem())
+        if identity:
+            (d / "03_tpm_identity.json").write_text(json.dumps({"ek_certificate": {
+                "source": "microsoft_pluton_tpm_nv", "certificate_path": f"/var/lib/arda/attestation/latest/{cert_name}"}}))
+        names = [p.name for p in d.iterdir() if p.is_file()]
+        fh = {n: hashlib.sha256((d / n).read_bytes()).hexdigest() for n in names}
+        chain_hash = hashlib.sha256("".join(v for _, v in sorted(fh.items())).encode()).hexdigest()
+        bundle = {"file_hashes": fh, "chain_hash": chain_hash, "tpm_identity": {"ek_certificate": {
+            "present": True, "source": "microsoft_pluton_tpm_nv", "nv_index": nv,
+            "certificate_sha256": fh[cert_name], "spki_match": True, "chain_verified": True}}}
+        bp = d / "07_sovereign_attestation.json"
+        bp.write_text(json.dumps(bundle))
+        return bp, {"gate": {"local_evidence": {"chain_hash": chain_hash}}}, fh
+
+    def _trust(self, trust):
+        orig = live.verify_pluton_ek
+
+        def fake(a, b, c_):
+            return tec.verify_pluton_ek(a, b, c_, str(trust), enforce_pins=False)
+        live.verify_pluton_ek = fake
+        self.addCleanup(setattr, live, "verify_pluton_ek", orig)
+
+    def test_bundle_summary_without_certificate_path_verifies(self):
+        c = Chain()
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self._trust(c.write(d / "t"))
+            bp, vr, _ = self._build(d, c)
+            r = live.inspect_ek_chain_evidence(vr, bp)
+            self.assertTrue(r["verified"], r)
+            self.assertEqual(r["ek_cert_name"], "03_ek_cert_0x01c00002.bin")
+            self.assertEqual(r["ek_cert_name_source"], "03_tpm_identity.json")
+
+    def test_falls_back_to_nv_index_without_identity_file(self):
+        c = Chain()
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self._trust(c.write(d / "t"))
+            bp, vr, _ = self._build(d, c, identity=False)
+            r = live.inspect_ek_chain_evidence(vr, bp)
+            self.assertTrue(r["verified"], r)
+            self.assertEqual(r["ek_cert_name_source"], "nv_index")
+
+    def test_unbound_identity_file_is_ignored(self):
+        c = Chain()
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self._trust(c.write(d / "t"))
+            bp, vr, _ = self._build(d, c)
+            (d / "03_tpm_identity.json").write_text(json.dumps({"ek_certificate": {"certificate_path": "/x/other.bin"}}))
+            r = live.inspect_ek_chain_evidence(vr, bp)
+            self.assertTrue(r["verified"], r)
+            self.assertEqual(r["ek_cert_name_source"], "nv_index")
+
+    def test_certificate_sha256_mismatch_fails_closed(self):
+        c = Chain()
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self._trust(c.write(d / "t"))
+            bp, vr, _ = self._build(d, c)
+            b = json.loads(bp.read_text())
+            b["tpm_identity"]["ek_certificate"]["certificate_sha256"] = "0" * 64
+            bp.write_text(json.dumps(b))
+            r = live.inspect_ek_chain_evidence(vr, bp)
+            self.assertFalse(r["verified"])
+            self.assertEqual(r["reason"], "ek_certificate_sha256_mismatch:03_ek_cert_0x01c00002.bin")
+
+    def test_missing_certificate_reason_names_the_path(self):
+        c = Chain()
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self._trust(c.write(d / "t"))
+            bp, vr, _ = self._build(d, c)
+            (d / "03_ek_cert_0x01c00002.bin").unlink()
+            r = live.inspect_ek_chain_evidence(vr, bp)
+            self.assertFalse(r["verified"])
+            self.assertEqual(r["reason"], f"evidence_file_missing:{d / '03_ek_cert_0x01c00002.bin'}")
+
+    def test_unresolvable_name_reason_is_not_empty(self):
+        c = Chain()
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            self._trust(c.write(d / "t"))
+            bp, vr, _ = self._build(d, c, identity=False, nv="0x01c00002")
+            b = json.loads(bp.read_text())
+            b["tpm_identity"]["ek_certificate"]["nv_index"] = None
+            b["tpm_identity"]["ek_certificate"]["certificate_sha256"] = None
+            bp.write_text(json.dumps(b))
+            r = live.inspect_ek_chain_evidence(vr, bp)
+            self.assertFalse(r["verified"])
+            self.assertTrue(r["reason"].startswith("ek_certificate_file_unresolved:"), r)
+            self.assertIn(str(bp), r["reason"])
+
+
+@unittest.skipUnless((REAL_FIX / "bundle-07_sovereign_attestation.json").is_file(), "real bundle fixture missing")
+class TestRealBundleShape(unittest.TestCase):
+    def test_real_bundle_has_no_certificate_path_but_resolves(self):
+        bundle = json.loads((REAL_FIX / "bundle-07_sovereign_attestation.json").read_text())
+        ek = bundle["tpm_identity"]["ek_certificate"]
+        self.assertNotIn("certificate_path", ek)
+        fh = bundle["file_hashes"]
+        self.assertEqual(hashlib.sha256("".join(v for _, v in sorted(fh.items())).encode()).hexdigest(),
+                         bundle["chain_hash"])
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "03_ek_cert_0x01c00002.bin").write_bytes((REAL_FIX / "ek-cert-0x01c00002.der").read_bytes())
+            (d / "03_tpm_identity.json").write_bytes((REAL_FIX / "identity-03_tpm_identity.json").read_bytes())
+            name, src = live._resolve_ek_cert_name(ek, fh, d)
+            self.assertEqual(name, "03_ek_cert_0x01c00002.bin")
+            self.assertEqual(src, "03_tpm_identity.json")
+            self.assertEqual(fh[name], ek["certificate_sha256"])
+            self.assertEqual(hashlib.sha256((d / name).read_bytes()).hexdigest(), ek["certificate_sha256"])
+            (d / "03_tpm_identity.json").unlink()
+            self.assertEqual(live._resolve_ek_cert_name(ek, fh, d), (name, "nv_index"))
+
+
 if __name__ == "__main__":
     unittest.main()

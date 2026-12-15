@@ -188,3 +188,25 @@ gf-10 fixed the crash. The report now runs and returns rc 1 because build_report
 - i915_loaded (:169): the Lenovo has amdgpu + nvidia, no Intel graphics.
 - image_package_installed / headers_package_installed (:172-173): no dpkg package linux-image/linux-headers-6.12.111-valinor.
 - root_disk_has_20g_free (:174): / has about 15 GiB free.
+
+## Update 2026-12-15 02:5x: grader regrade reported ek_chain_reason "evidence_file_missing:" (fixed)
+
+After gf-20 apply (02:48) the capture verified the EK chain, but arda-grade and the os-grade receipt showed
+ek_chain_verified false, reason "evidence_file_missing:" (empty name).
+
+Root cause: inspect_ek_chain_evidence (valinor_os_grade_live.py, post-image 160bbebb) read the bundle
+/var/lib/arda/attestation/latest/07_sovereign_attestation.json and took the EK certificate file name from
+tpm_identity.ek_certificate.certificate_path. phase4_live_attestation._assemble_bundle (around lines 599-619) copies only a
+summary into the bundle (present, source, nv_index, manufacturer, certificate_sha256, SPKI hashes, spki_match,
+chain_verified); certificate_path exists only in 03_tpm_identity.json. So the name was empty. The unit tests had built
+bundles that included certificate_path, so they missed it.
+Not the cause: the bundle chain_hash matched the verdict (83b6b7a4...), the evidence files exist, and the os-grade unit has no
+ProtectSystem/ReadOnlyPaths/InaccessiblePaths (only ProtectHome and PrivateTmp). arda-grade and the unit both call
+inspect_live_valinor_os_grade.
+
+Fix: _resolve_ek_cert_name uses certificate_path if present, else 03_tpm_identity.json only when it is bound by file_hashes,
+else 03_ek_cert_<nv_index>.bin, else the single file_hashes entry matching certificate_sha256. The file must still be in
+file_hashes, match that hash and match certificate_sha256. Missing-file reasons now include the full path tried.
+New valinor_os_grade_live.py post-image b9102f3e517bc4ec732527f8c1cce35af917a9b518477a6cb3eb4c443a62a65c.
+Upgrade: sudo ./gf-20-ek-chain-inprocess.sh --upgrade replaces only valinor_os_grade_live.py, after snapshotting all four;
+--rollback <that log dir> restores the first gf-20 post-images. gf-21 refuses the old grader and points to --upgrade.
