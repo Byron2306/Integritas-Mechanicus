@@ -22,6 +22,8 @@ from pydantic import BaseModel, Field
 
 from backend.services.os_enforcement_service import OsEnforcementService
 from backend.services.verdict_evidence import build_evidence_summary, verdict_payload_v2
+from backend.services.pcr_policy import load_pcr_policy
+from backend.services.verifier_session import SessionStore, issue_challenge, load_verifier_config, verify_with_session
 
 
 def _canonical_json_bytes(value: Dict[str, Any]) -> bytes:
@@ -62,6 +64,9 @@ class Phase4VerifyRequest(BaseModel):
     require_tpm_quote_verification: bool = True
     allow_attested_only_boot: bool = False
     allow_missing_boot_measurement_for_live_proof: bool = False
+    # gen16: verifier session (nonce issued by this verifier) and AK credential proof
+    session_id: Optional[str] = None
+    credential_proof: Optional[str] = None
 
     def resolved_manifest(self) -> Dict[str, Any]:
         if self.manifest is not None:
@@ -258,6 +263,36 @@ def health() -> Dict[str, Any]:
     }
 
 
+SESSIONS = SessionStore()
+
+
+class Phase4ChallengeRequest(BaseModel):
+    ak_public_tpm2b_b64: str
+    ek_public_tpm2b_b64: str
+    ek_certificate_b64: Optional[str] = None
+    ek_intermediates_b64: Optional[list] = None
+
+
+@app.post("/challenge/phase4")
+def challenge_phase4(request: Phase4ChallengeRequest) -> Dict[str, Any]:
+    """gen16: issue the quote nonce and an AK credential challenge (see verifier_session.py)."""
+    try:
+        config = load_verifier_config()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"verifier config invalid: {exc}") from exc
+    if config is None:
+        raise HTTPException(status_code=404, detail="verifier sessions not configured (ARDA_VERIFIER_CONFIG unset)")
+    try:
+        return issue_challenge(SESSIONS, config, {
+            "ak_public_tpm2b_b64": request.ak_public_tpm2b_b64,
+            "ek_public_tpm2b_b64": request.ek_public_tpm2b_b64,
+            "ek_certificate_b64": request.ek_certificate_b64,
+            "ek_intermediates_b64": request.ek_intermediates_b64 or [],
+        })
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=f"challenge failed: {exc}") from exc
+
+
 @app.post("/verify/phase4", response_model=Phase4VerifyResponse)
 def verify_phase4(request: Phase4VerifyRequest) -> Dict[str, Any]:
     service = OsEnforcementService(arm=False)
@@ -267,18 +302,67 @@ def verify_phase4(request: Phase4VerifyRequest) -> Dict[str, Any]:
             attestation_envelope = request.resolved_attestation_envelope()
             evidence_bundle = request.resolved_evidence_bundle()
             pcr_baseline = request.resolved_pcr_baseline()
+            # gen16: with ARDA_VERIFIER_CONFIG the verifier uses ITS OWN policy and baseline, checks the quote
+            # itself against the nonce it issued, and ignores attester-supplied baseline / quote_verification.
+            config = load_verifier_config()
+            verifier_checks = None
+            ignored_inputs = []
+            if config is not None:
+                if request.evidence_bundle is None or request.manifest is None or request.attestation_envelope is None:
+                    raise ValueError("gen16 verifier requires inline manifest, attestation_envelope and evidence_bundle")
+                if request.pcr_baseline is not None or request.pcr_baseline_path:
+                    ignored_inputs.append("pcr_baseline")
+                if request.quote_verification is not None or request.quote_verification_path or "quote_verification" in (request.evidence_bundle or {}):
+                    ignored_inputs.append("quote_verification")
+                os.environ["ARDA_PCR_POLICY_PATH"] = config.pcr_policy_path
+                policy = load_pcr_policy(config.pcr_policy_path)
+                pcr_baseline = _read_json_path(config.pcr_baseline_path)
+                evidence_bundle = dict(request.evidence_bundle)
+                evidence_bundle.pop("quote_verification", None)
+                verifier_checks = verify_with_session(
+                    SESSIONS, config,
+                    session_id=request.session_id,
+                    credential_proof_hex=request.credential_proof,
+                    evidence_bundle=evidence_bundle,
+                    pcr_policy_selection=policy.selection,
+                )
+                quote_check = verifier_checks.get("quote_check") or {}
+                evidence_bundle["quote_verification"] = {
+                    "ok": bool(quote_check.get("ok")),
+                    "tool": quote_check.get("tool", "gen16.tpm_quote_verify"),
+                    "reasons": quote_check.get("reasons") or ["no_verifier_quote_check"],
+                    "verified_by": config.verifier_id,
+                }
             gate = service.evaluate_phase4_attestation_gate(
                 manifest,
                 attestation_envelope,
                 None,
                 evidence_bundle,
                 pcr_baseline,
-                request.require_tpm_quote_verification,
-                request.allow_attested_only_boot,
-                request.allow_missing_boot_measurement_for_live_proof,
-                request.require_verifier_nonce,
+                True if config is not None else request.require_tpm_quote_verification,
+                False if config is not None else request.allow_attested_only_boot,
+                False if config is not None else request.allow_missing_boot_measurement_for_live_proof,
+                True if config is not None else request.require_verifier_nonce,
                 request.require_sigstore,
             )
+            if verifier_checks is not None:
+                extra = list(verifier_checks["failures"])
+                if extra:
+                    gate["failures"] = list(gate.get("failures") or []) + extra
+                    gate["ok"] = False
+                    gate["local_attestation_passed"] = False
+                    gate["production_ready"] = False
+                gate["verifier_checks"] = {
+                    "verifier_id": config.verifier_id,
+                    "failures": extra,
+                    "session": verifier_checks.get("session"),
+                    "quote_check": verifier_checks.get("quote_check"),
+                    "ek_chain": verifier_checks.get("ek_chain"),
+                    "ak_credential": verifier_checks.get("ak_credential"),
+                    "pcr_baseline_source": config.pcr_baseline_path,
+                    "pcr_policy_source": config.pcr_policy_path,
+                    "ignored_attester_inputs": ignored_inputs,
+                }
         except Exception as exc:
             debug_context = {
                 "error": str(exc),
@@ -319,7 +403,18 @@ def verify_phase4(request: Phase4VerifyRequest) -> Dict[str, Any]:
                 detail=f"verifier signer misconfigured: {signer_status['error']}",
             )
         signer = _load_signer_from_env()
-        signed_verdict = _build_signed_verdict(gate, signer, evidence_bundle) if signer is not None else None
+        checks = gate.get("verifier_checks") or {}
+        signed_verdict = (
+            _build_signed_verdict(
+                gate, signer, evidence_bundle,
+                nonce_issuer=checks.get("verifier_id"),
+                quote_check=checks.get("quote_check"),
+                ek_chain=checks.get("ek_chain"),
+                ak_credential=checks.get("ak_credential"),
+            )
+            if signer is not None
+            else None
+        )
         transparency_receipt = _transparency_stub(gate, signed_verdict)
         return {
             "verifier": {

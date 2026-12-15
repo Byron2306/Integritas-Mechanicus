@@ -1,0 +1,17 @@
+{
+  "_fixture_note": "Real Lenovo TPM quote (public data only: quote, signature, AK/EK public, PCR values), copied read-only from /var/lib/arda/attestation/latest/07_sovereign_attestation.json for gen16 verifier regression tests.",
+  "ak_public_b64": "ARgAAQALAAUAcgAAABAAFAALCAAAAAAAAQDqfnfkXAFA2nN+ccSw38bD1/fC/EFquSqfH7kZsGexPZequ+Gpem6Mbrk4WMl+9//DGWEGnGg9O6PXKi9sGSmxF3IUSE9aieQVd+KfwNDhaYBzrlRm2i4Rbe6Z20V/d3+3MXchze0H6z0+LphRD1Q/Om9/MaLYdlsT04fXvjFEufkjVthWxUVNsiUpbaFGccPShJFqj4IMLLQldi4wvkNK9Mezv9cfV52urG2IOASTlAqhUxGB/3c0Uk+4vpXKWHcSiLwCJ6DMT8cR5flr8D1QF9pxte/qCAOF0R/UqtWPApgwodL2xXK+rt5aWNl2EpqmQEdcLfuXtyZpzQ+PBF4P",
+  "captured_at": "2026-12-15T15:07:50Z",
+  "ek_public_b64": "AToAAQALAAMAsgAgg3GXZ0SEs/gakMyNRqXXJP1S124GUgtk8qHaGzMUaaoABgCAAEMAEAgAAAAAAAEA1BQlCp0DiW/ytMIdh/KMHMsFlBKYcrDlOmSh6y6XDdTVq9ZJ7dkrBrupMiMVPcNjv09js21bOUyvnzsv541uQavWpqOcYpcBSS51zJozBdOHtdkddxHPvM9tPkvrCF/i7oHZ6QGIVl+IE5xFV/Zrkv+xKxC0EHAuJC4pOGtxtPpgOGD/OJuUjDWzoN4WxqOj1Od0FYR2+yF/bJNV+Ka47jkzfd9tgZj8FzO8J8TfFmFA3/V1aVlQiicU1BiThx2AFjtQaOR7xX22aUDkEjbSqVl1cdffR58eXxjpd/mIE4yF6j/WxCjqZszJMzzZi06RtSjh8SUkL8yP0z+tMXW8PQ==",
+  "nonce": "a5368fe6f18d7e023a918b659f00a99c",
+  "nonce_source": "locally_generated",
+  "pcr_selection": "sha256:0,1,7,11",
+  "pcr_values": {
+    "0": "a1686da80a7d5df0d21fc98f7133241ed6b1c37ecd870bc901f0e3a91783effd",
+    "1": "218d0a95a020670107b4d49bd2605e572c246b328d10e7747e3d08649f5a2c18",
+    "11": "dce0368a731a95b811bca89db48318a0557098cd756f31068dd77d54f908a7f3",
+    "7": "c7ef23e209ab01a137b44fef055cb3f4fc5bb7e1773d5351f6e2f81b23536e76"
+  },
+  "quote_blob_b64": "/1RDR4AYACIACyUZCX6WZFbT8DA/eJbNDtbOdIvrxToL4wx9y6enxK9SABClNo/m8Y1+AjqRi2WfAKmcAAAAAVXj1PAAAAB7AAAAAAEABgAEAAEBfwAAAAEACwODCAAAICsKqBCviVKLgkJz0roAvV9hAzD5hKVeeXZP8vxEV+Ri",
+  "signature_blob_b64": "ABQACwEAKPn4QN1YZ4xFwkD2QBvlUefQeQtUlSE42EfWSu2YV/r09XYdgFVhZ+WUJVrEknFi5ezaak4D1LWxzmaUJCaSee8ErRSM3gwWqZ9R4xESuWazjUfXI0fw7ywJo0c5x6Ep0QR+kHwEQtJOG56uZWEMC+Es5fsdeyfQtwmJi4QJ6MgmaVTrakoAhMuS/UWEBFhh+a9scR2+70xntoCfZAqx+LTys8erPXbazEF3qP644L+Ftbf/1G1RTvPDhFpvSmZ3m1BzuozcXhusZDf2dUKRRtG0/DuTpRgyBnwRZaL3rAv8HSEKdRTFMeD4HgK0tR/JNvp3x6Ls4JPb1E/MHMeI+A=="
+}

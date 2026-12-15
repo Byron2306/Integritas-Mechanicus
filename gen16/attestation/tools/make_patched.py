@@ -165,6 +165,120 @@ edit(LIVE, "p2-bundle-boot-id-ak-name",
      "                \"ak_public_tpm2b_b64\": self._b64_file(os.path.join(evidence_dir, \"ak\", \"ak.pub\")) if os.path.exists(os.path.join(evidence_dir, \"ak\", \"ak.pub\")) else \"\",\n"
      "                \"ak_name\": open(os.path.join(evidence_dir, \"ak\", \"ak.name\"), \"rb\").read().hex() if os.path.exists(os.path.join(evidence_dir, \"ak\", \"ak.name\")) else None,\n")
 
+# ---------------------------------------------------------------- piece 3 + 5: Acer-side session, own checks, own baseline
+edit(VER, "p3-import",
+     "from backend.services.verdict_evidence import build_evidence_summary, verdict_payload_v2\n",
+     "from backend.services.verdict_evidence import build_evidence_summary, verdict_payload_v2\n"
+     "from backend.services.pcr_policy import load_pcr_policy\n"
+     "from backend.services.verifier_session import SessionStore, issue_challenge, load_verifier_config, verify_with_session\n")
+edit(VER, "p3-request-fields",
+     "    allow_missing_boot_measurement_for_live_proof: bool = False\n\n    def resolved_manifest(self) -> Dict[str, Any]:\n",
+     "    allow_missing_boot_measurement_for_live_proof: bool = False\n"
+     "    # gen16: verifier session (nonce issued by this verifier) and AK credential proof\n"
+     "    session_id: Optional[str] = None\n"
+     "    credential_proof: Optional[str] = None\n\n    def resolved_manifest(self) -> Dict[str, Any]:\n")
+edit(VER, "p3-challenge-endpoint",
+     "@app.post(\"/verify/phase4\", response_model=Phase4VerifyResponse)\n",
+     "SESSIONS = SessionStore()\n\n\n"
+     "class Phase4ChallengeRequest(BaseModel):\n"
+     "    ak_public_tpm2b_b64: str\n"
+     "    ek_public_tpm2b_b64: str\n"
+     "    ek_certificate_b64: Optional[str] = None\n"
+     "    ek_intermediates_b64: Optional[list] = None\n\n\n"
+     "@app.post(\"/challenge/phase4\")\n"
+     "def challenge_phase4(request: Phase4ChallengeRequest) -> Dict[str, Any]:\n"
+     "    \"\"\"gen16: issue the quote nonce and an AK credential challenge (see verifier_session.py).\"\"\"\n"
+     "    try:\n"
+     "        config = load_verifier_config()\n"
+     "    except Exception as exc:\n"
+     "        raise HTTPException(status_code=500, detail=f\"verifier config invalid: {exc}\") from exc\n"
+     "    if config is None:\n"
+     "        raise HTTPException(status_code=404, detail=\"verifier sessions not configured (ARDA_VERIFIER_CONFIG unset)\")\n"
+     "    try:\n"
+     "        return issue_challenge(SESSIONS, config, {\n"
+     "            \"ak_public_tpm2b_b64\": request.ak_public_tpm2b_b64,\n"
+     "            \"ek_public_tpm2b_b64\": request.ek_public_tpm2b_b64,\n"
+     "            \"ek_certificate_b64\": request.ek_certificate_b64,\n"
+     "            \"ek_intermediates_b64\": request.ek_intermediates_b64 or [],\n"
+     "        })\n"
+     "    except (ValueError, RuntimeError) as exc:\n"
+     "        raise HTTPException(status_code=400, detail=f\"challenge failed: {exc}\") from exc\n\n\n"
+     "@app.post(\"/verify/phase4\", response_model=Phase4VerifyResponse)\n")
+edit(VER, "p3-verify-own-inputs",
+     "            pcr_baseline = request.resolved_pcr_baseline()\n            gate = service.evaluate_phase4_attestation_gate(\n",
+     "            pcr_baseline = request.resolved_pcr_baseline()\n"
+     "            # gen16: with ARDA_VERIFIER_CONFIG the verifier uses ITS OWN policy and baseline, checks the quote\n"
+     "            # itself against the nonce it issued, and ignores attester-supplied baseline / quote_verification.\n"
+     "            config = load_verifier_config()\n"
+     "            verifier_checks = None\n"
+     "            ignored_inputs = []\n"
+     "            if config is not None:\n"
+     "                if request.evidence_bundle is None or request.manifest is None or request.attestation_envelope is None:\n"
+     "                    raise ValueError(\"gen16 verifier requires inline manifest, attestation_envelope and evidence_bundle\")\n"
+     "                if request.pcr_baseline is not None or request.pcr_baseline_path:\n"
+     "                    ignored_inputs.append(\"pcr_baseline\")\n"
+     "                if request.quote_verification is not None or request.quote_verification_path or \"quote_verification\" in (request.evidence_bundle or {}):\n"
+     "                    ignored_inputs.append(\"quote_verification\")\n"
+     "                os.environ[\"ARDA_PCR_POLICY_PATH\"] = config.pcr_policy_path\n"
+     "                policy = load_pcr_policy(config.pcr_policy_path)\n"
+     "                pcr_baseline = _read_json_path(config.pcr_baseline_path)\n"
+     "                evidence_bundle = dict(request.evidence_bundle)\n"
+     "                evidence_bundle.pop(\"quote_verification\", None)\n"
+     "                verifier_checks = verify_with_session(\n"
+     "                    SESSIONS, config,\n"
+     "                    session_id=request.session_id,\n"
+     "                    credential_proof_hex=request.credential_proof,\n"
+     "                    evidence_bundle=evidence_bundle,\n"
+     "                    pcr_policy_selection=policy.selection,\n"
+     "                )\n"
+     "                quote_check = verifier_checks.get(\"quote_check\") or {}\n"
+     "                evidence_bundle[\"quote_verification\"] = {\n"
+     "                    \"ok\": bool(quote_check.get(\"ok\")),\n"
+     "                    \"tool\": quote_check.get(\"tool\", \"gen16.tpm_quote_verify\"),\n"
+     "                    \"reasons\": quote_check.get(\"reasons\") or [\"no_verifier_quote_check\"],\n"
+     "                    \"verified_by\": config.verifier_id,\n"
+     "                }\n"
+     "            gate = service.evaluate_phase4_attestation_gate(\n")
+edit(VER, "p3-gate-flags",
+     "                request.require_tpm_quote_verification,\n                request.allow_attested_only_boot,\n                request.allow_missing_boot_measurement_for_live_proof,\n                request.require_verifier_nonce,\n                request.require_sigstore,\n            )\n",
+     "                True if config is not None else request.require_tpm_quote_verification,\n"
+     "                False if config is not None else request.allow_attested_only_boot,\n"
+     "                False if config is not None else request.allow_missing_boot_measurement_for_live_proof,\n"
+     "                True if config is not None else request.require_verifier_nonce,\n"
+     "                request.require_sigstore,\n            )\n"
+     "            if verifier_checks is not None:\n"
+     "                extra = list(verifier_checks[\"failures\"])\n"
+     "                if extra:\n"
+     "                    gate[\"failures\"] = list(gate.get(\"failures\") or []) + extra\n"
+     "                    gate[\"ok\"] = False\n"
+     "                    gate[\"local_attestation_passed\"] = False\n"
+     "                    gate[\"production_ready\"] = False\n"
+     "                gate[\"verifier_checks\"] = {\n"
+     "                    \"verifier_id\": config.verifier_id,\n"
+     "                    \"failures\": extra,\n"
+     "                    \"session\": verifier_checks.get(\"session\"),\n"
+     "                    \"quote_check\": verifier_checks.get(\"quote_check\"),\n"
+     "                    \"ek_chain\": verifier_checks.get(\"ek_chain\"),\n"
+     "                    \"ak_credential\": verifier_checks.get(\"ak_credential\"),\n"
+     "                    \"pcr_baseline_source\": config.pcr_baseline_path,\n"
+     "                    \"pcr_policy_source\": config.pcr_policy_path,\n"
+     "                    \"ignored_attester_inputs\": ignored_inputs,\n"
+     "                }\n")
+edit(VER, "p3-signed-call",
+     "        signed_verdict = _build_signed_verdict(gate, signer, evidence_bundle) if signer is not None else None\n",
+     "        checks = gate.get(\"verifier_checks\") or {}\n"
+     "        signed_verdict = (\n"
+     "            _build_signed_verdict(\n"
+     "                gate, signer, evidence_bundle,\n"
+     "                nonce_issuer=checks.get(\"verifier_id\"),\n"
+     "                quote_check=checks.get(\"quote_check\"),\n"
+     "                ek_chain=checks.get(\"ek_chain\"),\n"
+     "                ak_credential=checks.get(\"ak_credential\"),\n"
+     "            )\n"
+     "            if signer is not None\n"
+     "            else None\n"
+     "        )\n")
+
 
 def build() -> dict[str, str]:
     results = {}
