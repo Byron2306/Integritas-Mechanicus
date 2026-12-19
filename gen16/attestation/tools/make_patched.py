@@ -280,6 +280,68 @@ edit(VER, "p3-signed-call",
      "        )\n")
 
 
+# ---------------------------------------------------------------- piece 4: LAWFUL_FULL in the envelope
+# attestation_service._get_boot_context() measured the host WITHOUT PCRs, so boot_measurement.classify_boot_state()
+# never saw PCR 0,1,7,11 and capped the envelope at LAWFUL_PARTIAL, while the evidence bundle (which passes the quote
+# PCRs) says LAWFUL_FULL. The envelope now measures with the PCRs of the same evidence bundle its quote binding uses.
+ATTEST = "attestation_service.py"
+edit(ATTEST, "p4-boot-context-with-evidence-pcrs",
+     'def _get_boot_context() -> dict:\n    """Gets REAL boot measurements from the substrate."""\n    try:\n        from backend.services.boot_measurement import measure_boot_state\n        return measure_boot_state()\n',
+     '''def _envelope_boot_pcrs(
+    quote_bundle: Optional[Dict[str, Any]] = None,
+    evidence_bundle_path: Optional[str] = None,
+) -> tuple[Dict[str, str], str]:
+    """gen16: PCR values for the envelope boot_context, from the same bundle _quote_bundle_sign() binds
+    (quote_bundle, else evidence_bundle_path, else $ARDA_PHASE4_EVIDENCE_BUNDLE, else the latest capture).
+    Returns ({}, reason) when no usable PCR map is found, which keeps the old (PCR-less) measurement."""
+    bundle = quote_bundle
+    source = "quote_bundle"
+    if bundle is None:
+        bundle_path = (
+            evidence_bundle_path
+            or os.getenv("ARDA_PHASE4_EVIDENCE_BUNDLE")
+            or DEFAULT_PHASE4_EVIDENCE_BUNDLE_PATH
+        )
+        bundle = _read_json_if_exists(bundle_path)
+        source = str(bundle_path)
+    if not isinstance(bundle, dict):
+        return {}, "evidence_bundle_unavailable"
+    quote = bundle.get("tpm_pcr_quote")
+    raw = quote.get("pcr_values") if isinstance(quote, dict) else None
+    if not isinstance(raw, dict) or not raw:
+        return {}, "evidence_bundle_without_pcr_values:" + source
+    pcrs: Dict[str, str] = {}
+    for key, value in raw.items():
+        index = str(key).strip().lower()
+        if index.startswith("pcr"):
+            index = index[3:].lstrip("_")
+        text = str(value or "").strip().lower()
+        if text.startswith("0x"):
+            text = text[2:]
+        if index.isdigit() and text:
+            pcrs[str(int(index))] = text
+    if not pcrs:
+        return {}, "evidence_bundle_pcr_values_unparseable:" + source
+    return pcrs, source
+
+
+def _get_boot_context(
+    quote_bundle: Optional[Dict[str, Any]] = None,
+    evidence_bundle_path: Optional[str] = None,
+) -> dict:
+    """Gets REAL boot measurements from the substrate, classified with the evidence bundle's quoted PCRs."""
+    try:
+        from backend.services.boot_measurement import measure_boot_state
+        pcrs, pcr_source = _envelope_boot_pcrs(quote_bundle, evidence_bundle_path)
+        context = dict(measure_boot_state(pcrs=pcrs or None))
+        context["pcr_source"] = pcr_source
+        return context
+''')
+edit(ATTEST, "p4-create-envelope-passes-bundle",
+     "    boot_context = _get_boot_context()\n",
+     "    boot_context = _get_boot_context(quote_bundle=quote_bundle, evidence_bundle_path=evidence_bundle_path)\n")
+
+
 def build() -> dict[str, str]:
     results = {}
     for filename, edits in EDITS.items():
