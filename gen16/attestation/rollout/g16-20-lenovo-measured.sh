@@ -60,5 +60,26 @@ case "$MODE" in
     verify_installed || echo "WARN: installed sha mismatch"
     post_checks g16-20-applied ;;
   post) post_checks g16-20-post; show_live ;;
-  rollback) rollback_set; post_checks g16-20-rollback ;;
+  rollback)
+    rollback_set
+    echo "--- restoring fs-verity on rolled-back gen15 measured files (required for restore_ring0_boot_state at reboot)"
+    declare -A GEN15_VERITY=(
+      [attestation_service.py]=sha256:0d602b4ae2d3bfff430ceb45ff41a3a761f3c5449b63298ed19d407190c24ed7
+      [phase4_attestation_gate.py]=sha256:e2e14c3e49bf639a0aaf0d2b3a82d2e66e4c1f5fe2afb4a94bd788770512e73d
+    )
+    for n in "${ORDER[@]}"; do
+      t="$(target_for "$n")"
+      if ! fsverity measure "$t" >/dev/null 2>&1; then
+        fsverity enable "$t"
+        echo "enabled fs-verity on $t"
+      fi
+      got="$(fsverity measure "$t" | awk '{print $1}')"
+      want="${GEN15_VERITY[$n]}"
+      if [[ "$got" == "$want" ]]; then
+        echo "ok   fs-verity $t $got"
+      else
+        echo "WARN fs-verity mismatch on $t: got=$got want=$want (DO NOT REBOOT until fixed)"
+      fi
+    done
+    post_checks g16-20-rollback ;;
 esac
