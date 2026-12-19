@@ -25,9 +25,13 @@ Status of each piece is kept at the bottom of this file.
 
 ## Status
 
-* [ ] 1 PCR policy
-* [ ] 2 request_digest
-* [ ] 3 Acer verifier
-* [ ] 4 envelope LAWFUL_FULL
-* [ ] 5 AK credential activation
-* [ ] 6 ROLLOUT.md
+* [x] 1 PCR policy (1a `8b17c85`, 1b `fa0f8e3`)
+* [x] 2 request_digest v2 (`199fef4`)
+* [x] 3 Acer verifier (`f2e05de`); signing-key recommendation: `SIGNING-KEY.md` (keep `arda-lenovo-r13-20261015`, f962e15b)
+* [x] 4 envelope LAWFUL_FULL (`09e7bae`): `_get_boot_context()` measures with the evidence bundle's quoted PCRs
+* [x] 5 AK credential activation, Lenovo side (`62f7f43`): `ak_credential_client.py`, capture nonce hook, post-boot wiring
+      behind `ARDA_GEN16_VERIFIER_SESSION=1`
+* [x] 6 ROLLOUT.md + `rollout/g16-*` scripts (verify-only / dry-run / apply / post-check / rollback, snapshots, rollback stamp)
+
+Known follow-ups: the fs-verity measured-file replacement procedure for g16-20 is Byron's admission step; the Acer's
+live file shas and baseline location were not inspected (no Acer access), so g16-30/31 verify them on the Acer first.
