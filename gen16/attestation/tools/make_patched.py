@@ -342,6 +342,76 @@ edit(ATTEST, "p4-create-envelope-passes-bundle",
      "    boot_context = _get_boot_context(quote_bundle=quote_bundle, evidence_bundle_path=evidence_bundle_path)\n")
 
 
+# ---------------------------------------------------------------- piece 5: Lenovo-side verifier session + AK activation
+LIVE = "phase4_live_attestation.py"
+edit(LIVE, "p5-nonce-provider-hook",
+     "from typing import Any, Dict, Optional\n",
+     "from typing import Any, Callable, Dict, Optional\n\n"
+     "# gen16 piece 5: optional hook set by the post-boot gate in verifier-session mode. Called once this capture's AK/EK\n"
+     "# exist and before the quote; returns the verifier-issued nonce. None (default) keeps gen15 behaviour.\n"
+     "QUOTE_NONCE_PROVIDER: Optional[Callable[[str], str]] = None\n")
+edit(LIVE, "p5-reset-provider-nonce",
+     "        nonce_source = \"verifier_supplied\" if nonce else \"locally_generated\"\n",
+     "        nonce_source = \"verifier_supplied\" if nonce else \"locally_generated\"\n        self._gen16_verifier_nonce = None  # gen16: per-capture; set only when the provider supplied the nonce\n")
+edit(LIVE, "p5-call-provider-after-identity",
+     "        tpm_identity = self._capture_tpm_identity(ak_dir, evidence_dir, timestamp)\n        ak_context = tpm_identity[\"ak_context_path\"]\n",
+     "        tpm_identity = self._capture_tpm_identity(ak_dir, evidence_dir, timestamp)\n        ak_context = tpm_identity[\"ak_context_path\"]\n"
+     "        if nonce is None and QUOTE_NONCE_PROVIDER is not None:\n"
+     "            # Fail closed: a provider error aborts the capture; it never falls back to a local nonce.\n"
+     "            nonce = QUOTE_NONCE_PROVIDER(evidence_dir)\n"
+     "            if not isinstance(nonce, str) or not re.fullmatch(r\"[0-9a-f]{32,128}\", nonce):\n"
+     "                raise Phase4LiveAttestationError(\"verifier nonce provider returned an invalid nonce\")\n"
+     "            nonce_source = \"verifier_supplied\"\n")
+edit(LIVE, "p5-metadata-nonce-source",
+     "            \"nonce_source\": \"verifier_supplied\" if os.environ.get(\"ARDA_VERIFIER_NONCE\") == nonce else \"locally_generated\",\n            \"pcr_selection\": self.pcr_selection(),\n            \"quote_sha256\"",
+     "            \"nonce_source\": \"verifier_supplied\" if (getattr(self, \"_gen16_verifier_nonce\", None) == nonce or os.environ.get(\"ARDA_VERIFIER_NONCE\") == nonce) else \"locally_generated\",\n            \"pcr_selection\": self.pcr_selection(),\n            \"quote_sha256\"")
+# the bundle records nonce_source from the env only; the gate requires "verifier_supplied" when the verifier
+# requires its nonce (gen16 Acer). Record the provider nonce on the service instance for _assemble_bundle.
+edit(LIVE, "p5-remember-provider-nonce",
+     "                raise Phase4LiveAttestationError(\"verifier nonce provider returned an invalid nonce\")\n",
+     "                raise Phase4LiveAttestationError(\"verifier nonce provider returned an invalid nonce\")\n            self._gen16_verifier_nonce = nonce\n            quote_nonce = nonce\n")
+edit(LIVE, "p5-bundle-nonce-source",
+     "                \"nonce_source\": \"verifier_supplied\" if os.environ.get(\"ARDA_VERIFIER_NONCE\") == nonce else \"locally_generated\",\n",
+     "                \"nonce_source\": \"verifier_supplied\" if (getattr(self, \"_gen16_verifier_nonce\", None) == nonce or os.environ.get(\"ARDA_VERIFIER_NONCE\") == nonce) else \"locally_generated\",\n")
+
+POST = "post_boot_valinor_gate.py"
+edit(POST, "p5-import",
+     "from backend.services.verdict_evidence import build_evidence_summary, verdict_payload_v2  # noqa: E402\n",
+     "from backend.services.verdict_evidence import build_evidence_summary, verdict_payload_v2  # noqa: E402\n"
+     "from backend.services import phase4_live_attestation as _live_attestation  # noqa: E402\n"
+     "from backend.services.ak_credential_client import VerifierSessionClient, session_mode_enabled  # noqa: E402\n")
+edit(POST, "p5-post-session-fields",
+     "    require_tpm_quote_verification: bool = True,\n) -> dict:\n",
+     "    require_tpm_quote_verification: bool = True,\n    session_fields: dict | None = None,\n) -> dict:\n")
+edit(POST, "p5-post-session-payload",
+     "        \"require_tpm_quote_verification\": require_tpm_quote_verification,\n",
+     "        \"require_tpm_quote_verification\": require_tpm_quote_verification,\n"
+     "        **({k: session_fields[k] for k in (\"session_id\", \"credential_proof\")} if session_fields else {}),\n")
+edit(POST, "p5-session-nonce",
+     "                    nonce = secrets.token_hex(16)\n",
+     "                    nonce = secrets.token_hex(16)\n"
+     "                    # gen16 piece 5: with ARDA_GEN16_VERIFIER_SESSION=1 the nonce comes from the Acer's\n"
+     "                    # /challenge/phase4 (requested inside the capture once the AK exists) and the AK credential\n"
+     "                    # is activated on the TPM. Any failure raises: no local nonce is substituted.\n"
+     "                    session_client = None\n"
+     "                    if session_mode_enabled():\n"
+     "                        session_client = VerifierSessionClient(verifier_url)\n"
+     "                        _live_attestation.QUOTE_NONCE_PROVIDER = session_client.begin\n"
+     "                        nonce = None\n"
+     "                        attestation_context[\"verifier_session\"] = session_client.report\n")
+edit(POST, "p5-session-capture",
+     "                    capture = service.capture_phase4_live_attestation(str(DEFAULT_ATTEST_DIR), nonce=nonce)\n",
+     "                    try:\n"
+     "                        capture = service.capture_phase4_live_attestation(str(DEFAULT_ATTEST_DIR), nonce=nonce)\n"
+     "                    finally:\n"
+     "                        if session_client is not None:\n"
+     "                            _live_attestation.QUOTE_NONCE_PROVIDER = None\n")
+edit(POST, "p5-session-verify",
+     "                        pcr_baseline_path=_resolve_pcr_baseline_path(),\n                        require_verifier_nonce=False,\n                    )\n",
+     "                        pcr_baseline_path=_resolve_pcr_baseline_path(),\n                        require_verifier_nonce=session_client is not None,\n"
+     "                        session_fields=session_client.finish(str(DEFAULT_ATTEST_DIR)) if session_client is not None else None,\n                    )\n")
+
+
 def build() -> dict[str, str]:
     results = {}
     for filename, edits in EDITS.items():

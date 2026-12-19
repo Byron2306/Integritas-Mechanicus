@@ -9,7 +9,11 @@ import socket
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
+
+# gen16 piece 5: optional hook set by the post-boot gate in verifier-session mode. Called once this capture's AK/EK
+# exist and before the quote; returns the verifier-issued nonce. None (default) keeps gen15 behaviour.
+QUOTE_NONCE_PROVIDER: Optional[Callable[[str], str]] = None
 
 from backend.services.boot_measurement import measure_boot_state
 from backend.services.measured_identity import MeasuredProjectionGenerationStore
@@ -76,6 +80,7 @@ class Phase4LiveAttestationService:
         timestamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         machine_id = self._read_machine_id()
         nonce_source = "verifier_supplied" if nonce else "locally_generated"
+        self._gen16_verifier_nonce = None  # gen16: per-capture; set only when the provider supplied the nonce
         quote_nonce = nonce or hashlib.sha256(os.urandom(32)).hexdigest()[:32]
         software_state_binding = self._collect_software_state_binding()
 
@@ -91,6 +96,14 @@ class Phase4LiveAttestationService:
         pcr_values = self._capture_pcr_values(evidence_dir, timestamp)
         tpm_identity = self._capture_tpm_identity(ak_dir, evidence_dir, timestamp)
         ak_context = tpm_identity["ak_context_path"]
+        if nonce is None and QUOTE_NONCE_PROVIDER is not None:
+            # Fail closed: a provider error aborts the capture; it never falls back to a local nonce.
+            nonce = QUOTE_NONCE_PROVIDER(evidence_dir)
+            if not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32,128}", nonce):
+                raise Phase4LiveAttestationError("verifier nonce provider returned an invalid nonce")
+            self._gen16_verifier_nonce = nonce
+            quote_nonce = nonce
+            nonce_source = "verifier_supplied"
         quote_metadata = self._capture_quote(evidence_dir, ak_context, quote_nonce, timestamp)
         quote_verification = self._verify_quote(evidence_dir, quote_nonce, timestamp)
         bundle = self._assemble_bundle(
@@ -492,7 +505,7 @@ class Phase4LiveAttestationService:
         metadata = {
             "timestamp": timestamp,
             "nonce": nonce,
-            "nonce_source": "verifier_supplied" if os.environ.get("ARDA_VERIFIER_NONCE") == nonce else "locally_generated",
+            "nonce_source": "verifier_supplied" if (getattr(self, "_gen16_verifier_nonce", None) == nonce or os.environ.get("ARDA_VERIFIER_NONCE") == nonce) else "locally_generated",
             "pcr_selection": self.pcr_selection(),
             "quote_sha256": quote_sha,
             "signature_sha256": sig_sha,
@@ -592,7 +605,7 @@ class Phase4LiveAttestationService:
             },
             "tpm_pcr_quote": {
                 "nonce": nonce,
-                "nonce_source": "verifier_supplied" if os.environ.get("ARDA_VERIFIER_NONCE") == nonce else "locally_generated",
+                "nonce_source": "verifier_supplied" if (getattr(self, "_gen16_verifier_nonce", None) == nonce or os.environ.get("ARDA_VERIFIER_NONCE") == nonce) else "locally_generated",
                 "pcr_selection": self.pcr_selection(),
                 "pcr_values": pcr_values,
                 "quote_blob_b64": tpm_quote_b64,

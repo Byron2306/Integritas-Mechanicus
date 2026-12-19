@@ -29,6 +29,8 @@ from backend.services.attestation_service import create_envelope  # noqa: E402
 from backend.services.harmonic_engine import HarmonicEngine  # noqa: E402
 from backend.services.os_enforcement_service import OsEnforcementService  # noqa: E402
 from backend.services.verdict_evidence import build_evidence_summary, verdict_payload_v2  # noqa: E402
+from backend.services import phase4_live_attestation as _live_attestation  # noqa: E402
+from backend.services.ak_credential_client import VerifierSessionClient, session_mode_enabled  # noqa: E402
 from backend.services.polyphonic_governance import get_polyphonic_governance_service  # noqa: E402
 from backend.services.voice_registry import get_voice_registry  # noqa: E402
 
@@ -525,6 +527,7 @@ def _post_to_verifier(
     pcr_baseline_path: str | None = None,
     require_verifier_nonce: bool = False,
     require_tpm_quote_verification: bool = True,
+    session_fields: dict | None = None,
 ) -> dict:
     manifest_payload = _read_json_file(str(manifest_path))
     attestation_envelope_payload = _read_json_file(str(DEFAULT_ATTEST_ENVELOPE))
@@ -554,6 +557,7 @@ def _post_to_verifier(
         "pcr_baseline_path": str(pcr_baseline_path) if pcr_baseline_path else None,
         "require_verifier_nonce": require_verifier_nonce,
         "require_tpm_quote_verification": require_tpm_quote_verification,
+        **({k: session_fields[k] for k in ("session_id", "credential_proof")} if session_fields else {}),
         "allow_attested_only_boot": False,
         "allow_missing_boot_measurement_for_live_proof": False,
     }
@@ -1057,6 +1061,15 @@ def main() -> int:
                 }
                 try:
                     nonce = secrets.token_hex(16)
+                    # gen16 piece 5: with ARDA_GEN16_VERIFIER_SESSION=1 the nonce comes from the Acer's
+                    # /challenge/phase4 (requested inside the capture once the AK exists) and the AK credential
+                    # is activated on the TPM. Any failure raises: no local nonce is substituted.
+                    session_client = None
+                    if session_mode_enabled():
+                        session_client = VerifierSessionClient(verifier_url)
+                        _live_attestation.QUOTE_NONCE_PROVIDER = session_client.begin
+                        nonce = None
+                        attestation_context["verifier_session"] = session_client.report
                     harmonized_paths = _collect_harmonic_toolchain(service)
                     attestation_context["harmonized_toolchain_paths"] = harmonized_paths
                     harmonize_result = None
@@ -1109,7 +1122,11 @@ def main() -> int:
                         ledger=current_cgroup_ledger,
                     )
                     attestation_context["current_cgroup_projection"] = current_cgroup_projection
-                    capture = service.capture_phase4_live_attestation(str(DEFAULT_ATTEST_DIR), nonce=nonce)
+                    try:
+                        capture = service.capture_phase4_live_attestation(str(DEFAULT_ATTEST_DIR), nonce=nonce)
+                    finally:
+                        if session_client is not None:
+                            _live_attestation.QUOTE_NONCE_PROVIDER = None
                     attestation_context["last_deny_event"] = service.get_last_deny_event()
                     attestation_context["capture_bundle_path"] = capture["bundle_path"]
                     refreshed = _refresh_attestation_envelope(manifest_path, capture["bundle_path"])
@@ -1119,7 +1136,8 @@ def main() -> int:
                         manifest_path=manifest_path,
                         evidence_bundle_path=capture["bundle_path"],
                         pcr_baseline_path=_resolve_pcr_baseline_path(),
-                        require_verifier_nonce=False,
+                        require_verifier_nonce=session_client is not None,
+                        session_fields=session_client.finish(str(DEFAULT_ATTEST_DIR)) if session_client is not None else None,
                     )
                     if strict_verifier and not _signed_verdict_ready(verifier_response):
                         raise RuntimeError("verifier response missing signed verdict")
