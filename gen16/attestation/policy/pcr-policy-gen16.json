@@ -1,0 +1,31 @@
+{
+  "schema_version": "arda.pcr_policy.v1",
+  "policy_id": "gen16-pcr-0-1-4-7-8-9-11",
+  "bank": "sha256",
+  "enforced_pcrs": [
+    0,
+    1,
+    4,
+    7,
+    8,
+    9,
+    11
+  ],
+  "advisory_pcrs": [
+    2,
+    3,
+    5,
+    6,
+    14
+  ],
+  "nonzero_pcrs": [
+    11
+  ],
+  "strict_baseline": true,
+  "pre_approved": [],
+  "notes": [
+    "PCR 4 changes with shim/grub/kernel PE images, 8 with grub commands and kernel cmdline, 9 with files grub reads (kernel, initrd, grub.cfg). Before any kernel/grub update run tools/pcr_predict.py and pre-approve the prediction (ROLLOUT.md U-steps).",
+    "PCR 11 is ARDA's software-state binding and moves twice per generation activation; re-baseline it with the gen activation as today.",
+    "Advisory PCRs are quoted and reported but never fail the gate."
+  ]
+}
