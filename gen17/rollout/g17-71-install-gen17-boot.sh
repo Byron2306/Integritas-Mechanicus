@@ -37,6 +37,9 @@ G16_ENV="$R/var/lib/arda/deployment-staging/gen16-boot-r1/gen16-deployment.signe
 FOEDUS_LIB="$R/usr/local/libexec/arda/foedus"
 EFFECTS_CFG="$R/etc/arda/foedus/sophia-effects.json"
 SYSTEMD_DIR="$R/etc/systemd/system"
+REPIN_UNIT="arda-foedus-protected-inodes-refresh.service"
+REPIN_DROPIN="20-gen17-protected-inodes-refresh.conf"
+GRADE_SRC_LIVE="$R/usr/lib/arda/src/arda_os/backend/services/foedus_grade_reader.py"   # imported by /usr/bin/arda-grade
 POP_UNIT="arda-foedus-protected-inodes.service"
 COLLECTOR="$R/etc/arda/quorum/collector.json"
 LEDGER="$R/var/lib/arda/projection/arda_measured_generation.sqlite3"
@@ -132,7 +135,9 @@ case "$MODE" in
     verify_envelope "$ARG"
     : > "$LOGDIR/rollback.manifest"
     for p in "$PROFILE" "$FOEDUS_LIB/foedus_lifecycle.py" "$FOEDUS_LIB/foedus_grade_reader.py" "$EFFECTS_CFG" \
-             "$SYSTEMD_DIR/$POP_UNIT" "$SYSTEMD_DIR/arda-sophia.service.d/20-gen17-protected-inodes.conf" "$COLLECTOR"; do
+             "$SYSTEMD_DIR/$POP_UNIT" "$SYSTEMD_DIR/arda-sophia.service.d/20-gen17-protected-inodes.conf" "$COLLECTOR" \
+             "$SYSTEMD_DIR/$REPIN_UNIT" "$SYSTEMD_DIR/arda-sophia-retire.service.d/$REPIN_DROPIN" \
+             "$SYSTEMD_DIR/arda-sophia-foedus-refresh.service.d/$REPIN_DROPIN" "$GRADE_SRC_LIVE"; do
       snapshot "$p"
     done
     install -d -m 700 "$ENV_DIR"
@@ -166,6 +171,17 @@ PY
     install -d -m 0755 "$SYSTEMD_DIR/arda-sophia.service.d"
     printf '# GEN17: protected inodes must be populated before Sophia is enrolled.\n[Unit]\nRequires=%s\nAfter=%s\n' "$POP_UNIT" "$POP_UNIT" \
       > "$SYSTEMD_DIR/arda-sophia.service.d/20-gen17-protected-inodes.conf"
+    # GEN17 re-pin hooks (system.slice): after Sophia start/stop via the retire service, and after each refresh.
+    install -m 0644 "$HERE/systemd/$REPIN_UNIT" "$SYSTEMD_DIR/$REPIN_UNIT"
+    install -d -m 0755 "$SYSTEMD_DIR/arda-sophia-retire.service.d" "$SYSTEMD_DIR/arda-sophia-foedus-refresh.service.d"
+    install -m 0644 "$HERE/systemd-dropins/arda-sophia-retire.service.$REPIN_DROPIN"       "$SYSTEMD_DIR/arda-sophia-retire.service.d/$REPIN_DROPIN"
+    install -m 0644 "$HERE/systemd-dropins/arda-sophia-foedus-refresh.service.$REPIN_DROPIN"       "$SYSTEMD_DIR/arda-sophia-foedus-refresh.service.d/$REPIN_DROPIN"
+    # arda-grade imports /usr/lib/arda/src/.../foedus_grade_reader.py; give it the reason 8-10 labels.
+    if [[ -e "$GRADE_SRC_LIVE" || -n "$R" && -d "$(dirname "$GRADE_SRC_LIVE")" ]]; then
+      install -m 0644 "$REPO/gen16/foedus-sophia/foedus_grade_reader.py" "$GRADE_SRC_LIVE"
+    else
+      echo "NOTE $GRADE_SRC_LIVE absent; arda-grade reason labels not updated"
+    fi
     [[ -n "$R" ]] || { systemctl daemon-reload; systemctl enable "$POP_UNIT"; }
     cat > "$LOGDIR/g17-71.ROLLBACK-STAMP" <<RS
 STAMP=$STAMP

@@ -319,5 +319,267 @@ class LicenseGateTests(unittest.TestCase):
         self.assertEqual(G.FOEDUS_REASON_NAMES[10], "FOEDUS_DENY_NO_WRITE")
 
 
+
+
+class _FakeLibc:
+    """Records every bpf(2) call made through libc.syscall and emulates a tiny HASH map."""
+
+    def __init__(self, obj_fd=57, obj_err=0):
+        outer = self
+
+        class _Syscall:
+            restype = None
+
+            def __call__(self, nr, cmd, attr_ref, size):
+                val = lambda x: x.value if hasattr(x, "value") else x
+                return outer._handle(int(val(nr)), int(val(cmd)), attr_ref, int(val(size)))
+
+        self.syscall = _Syscall()
+        self.calls = []
+        self.store = {}
+        self.obj_fd, self.obj_err = obj_fd, obj_err
+
+    def _handle(self, nr, cmd, attr_ref, size):
+        import ctypes as C
+        attr = attr_ref._obj
+        raw = C.string_at(C.addressof(attr), size)
+        rec = {"nr": nr, "cmd": cmd, "size": size, "raw": raw, "type": type(attr).__name__}
+        if cmd == 7:  # BPF_OBJ_GET
+            rec["pathname"] = C.string_at(attr.pathname)
+            self.calls.append(rec)
+            if self.obj_err:
+                C.set_errno(self.obj_err)
+                return -1
+            return self.obj_fd
+        key = C.string_at(attr.c, 16)
+        rec["fd"], rec["key"] = attr.a, key
+        if cmd == 2:  # BPF_MAP_UPDATE_ELEM
+            rec["value"] = C.string_at(attr.d, 4)
+            self.store[key] = rec["value"]
+            self.calls.append(rec)
+            return 0
+        if cmd == 1:  # BPF_MAP_LOOKUP_ELEM
+            self.calls.append(rec)
+            if key not in self.store:
+                C.set_errno(2)
+                return -1
+            C.memmove(attr.d, self.store[key], 4)
+            return 0
+        self.calls.append(rec)
+        C.set_errno(22)
+        return -1
+
+
+class BpfMapObjGetTests(unittest.TestCase):
+    """BpfMap must open the bpffs pin with bpf(BPF_OBJ_GET=7), never open(2), and use the same
+    bpf_attr layouts as the live-proven BpfSyscallBackend in sophia_foedus.py."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("g17_populator", POP)
+        cls.P = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.P)
+
+    def setUp(self):
+        import ctypes as C
+        from unittest import mock
+        self.C, self.mock = C, mock
+        self.fake = _FakeLibc()
+        self.opened, self.closed = [], []
+        real_close = os.close
+
+        def no_open(*a, **k):
+            self.opened.append(a)
+            raise AssertionError("os.open must not be used to open a bpffs pin")
+
+        def rec_close(fd):
+            self.closed.append(fd)
+
+        self.patches = [mock.patch.object(self.P.ctypes, "CDLL", lambda *a, **k: self.fake),
+                        mock.patch.object(self.P.os, "open", no_open),
+                        mock.patch.object(self.P.os, "close", rec_close)]
+        for p in self.patches:
+            p.start()
+        self.real_close = real_close
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def test_constants_and_struct_sizes_match_sophia_backend(self):
+        P = self.P
+        self.assertEqual((P.BPF_MAP_LOOKUP_ELEM, P.BPF_MAP_UPDATE_ELEM, P.BPF_OBJ_GET), (1, 2, 7))
+        if os.uname().machine == "x86_64":
+            self.assertEqual(P.SYS_BPF, 321)
+        self.assertEqual(self.C.sizeof(P._BpfAttr), 32)
+        self.assertEqual(self.C.sizeof(P._BpfObjAttr), 16)
+        self.assertEqual([getattr(P._BpfAttr, f).offset for f in ("a", "b", "c", "d", "e")], [0, 4, 8, 16, 24])
+        self.assertEqual([getattr(P._BpfObjAttr, f).offset for f in ("pathname", "bpf_fd", "file_flags")], [0, 8, 12])
+
+    def test_obj_get_opens_pin_without_os_open(self):
+        m = self.P.BpfMap("/sys/fs/bpf/arda/foedus_protected_inode_map")
+        self.assertEqual(self.opened, [])
+        self.assertEqual(m.fd, 57)
+        self.assertEqual(len(self.fake.calls), 1)
+        c = self.fake.calls[0]
+        self.assertEqual((c["nr"], c["cmd"], c["size"], c["type"]), (321, 7, 16, "_BpfObjAttr"))
+        self.assertEqual(c["pathname"], b"/sys/fs/bpf/arda/foedus_protected_inode_map")
+        self.assertEqual(c["raw"][8:16], b"\0" * 8)  # bpf_fd = 0, file_flags = 0
+        self.assertEqual(self.fake.syscall.restype, self.C.c_long)
+        m.close()
+        self.assertEqual(self.closed, [57])
+        self.assertIsNone(m.fd)
+
+    def test_update_and_lookup_attr_layout(self):
+        import struct
+        P = self.P
+        m = P.BpfMap()
+        key = bytes(range(16))
+        val = b"\x01\x00\x00\x00"
+        m.update(key, val)
+        self.assertEqual(m.lookup(key), val)
+        self.assertIsNone(m.lookup(b"\xff" * 16))
+        upd, look = self.fake.calls[1], self.fake.calls[2]
+        self.assertEqual((upd["cmd"], upd["size"], upd["type"], upd["fd"]), (2, 32, "_BpfAttr", 57))
+        self.assertEqual((look["cmd"], look["size"], look["type"], look["fd"]), (1, 32, "_BpfAttr", 57))
+        self.assertEqual(upd["value"], val)
+        self.assertEqual(upd["key"], key)
+        for c in (upd, look):
+            fd, kptr, vptr, flags = struct.unpack("=I4xQQQ", c["raw"])
+            self.assertEqual((fd, flags), (57, 0))
+            self.assertEqual(c["raw"][4:8], b"\0" * 4)
+            self.assertNotEqual(kptr, 0)
+            self.assertNotEqual(vptr, 0)
+        self.assertEqual(self.opened, [])
+        m.close()
+
+    def test_apply_and_verify_rows_through_fake_map(self):
+        P = self.P
+        import foedus_file_open_rows as F
+        row = F.protected_inode_row(2030566, 271581189, "/etc/arda/foedus/authority.key").as_dict()
+        plan = {"rows": [row]}
+        m = P.BpfMap()
+        self.assertEqual(P.apply_rows(plan, m), 1)
+        self.assertEqual(P.verify_rows(plan, m), [])
+        self.assertEqual([c["cmd"] for c in self.fake.calls], [7, 2, 1, 1])
+        m.close()
+
+    def test_obj_get_failure_reports_errno(self):
+        self.fake.obj_err = 2
+        with self.assertRaisesRegex(self.P.PopulatorError, "protected_map_pin_unavailable:.*errno=2"):
+            self.P.BpfMap("/nonexistent/pin")
+        self.assertEqual(self.opened, [])
+
+    def test_source_never_calls_os_open(self):
+        src = POP.read_text()
+        self.assertNotIn("os.open(", src)
+        self.assertIn("BPF_OBJ_GET", src)
+
+
+
+class RepinHookTests(unittest.TestCase):
+    """GEN17 system.slice re-pin hooks (g17-72 / g17-71) and the arda-grade reason labels."""
+    UNIT = ROLLOUT / "systemd" / "arda-foedus-protected-inodes-refresh.service"
+    RETIRE = ROLLOUT / "systemd-dropins" / "arda-sophia-retire.service.20-gen17-protected-inodes-refresh.conf"
+    REFRESH = ROLLOUT / "systemd-dropins" / "arda-sophia-foedus-refresh.service.20-gen17-protected-inodes-refresh.conf"
+    START = "ExecStartPost=-/usr/bin/systemctl --no-block start arda-foedus-protected-inodes-refresh.service"
+
+    def test_repin_unit_runs_in_system_slice_as_root(self):
+        u = self.UNIT.read_text()
+        self.assertIn("Slice=system.slice", u)
+        self.assertIn("User=root", u)
+        self.assertIn("Type=oneshot", u)
+        self.assertIn("ExecStart=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py --apply", u)
+        self.assertIn("ConditionPathExists=/sys/fs/bpf/arda/foedus_protected_inode_map", u)
+        self.assertNotIn("RemainAfterExit=yes", u)  # must be re-startable after every trigger
+        self.assertNotIn("arda-sophia.service\n", u.replace("Before=arda-sophia.service", ""))
+
+    def test_retire_dropin_hooks_start_and_stop(self):
+        d = self.RETIRE.read_text()
+        self.assertIn(self.START, d)
+        self.assertIn("ExecStopPost=-/usr/bin/systemctl --no-block start arda-foedus-protected-inodes-refresh.service", d)
+        self.assertIn("Wants=arda-foedus-protected-inodes-refresh.service", d)
+
+    def test_refresh_dropin_hooks_start_only(self):
+        d = self.REFRESH.read_text()
+        self.assertIn(self.START, d)
+        self.assertNotIn("ExecStopPost", d)
+
+    def test_no_hook_inside_sophia_cgroup(self):
+        g = (ROLLOUT / "g17-71-install-gen17-boot.sh").read_text()
+        self.assertNotIn("ExecStartPost", g.split("arda-sophia.service.d/20-gen17-protected-inodes.conf")[1][:400])
+
+    def _root(self):
+        root = Path(tempfile.mkdtemp(prefix="g17-72-root-"))
+        sd = root / "etc/systemd/system"
+        sd.mkdir(parents=True)
+        (sd / "arda-sophia-retire.service").write_text("[Service]\nSlice=system.slice\n")
+        (sd / "arda-sophia-foedus-refresh.service").write_text("[Service]\nType=oneshot\n")
+        g = root / "usr/lib/arda/src/arda_os/backend/services/foedus_grade_reader.py"
+        g.parent.mkdir(parents=True)
+        repo = (REPO / "gen16/foedus-sophia/foedus_grade_reader.py").read_text()
+        old = "\n".join(l for l in repo.split("\n") if not l.strip().startswith(
+            ("# GEN17 lsm/file_open", "8: ", "9: ", "10: ")))
+        g.write_text(old)
+        pop = root / "usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py"
+        pop.parent.mkdir(parents=True)
+        pop.write_text("# stub\n")
+        return root, g, old
+
+    def _run(self, root, *args):
+        env = dict(os.environ, G17_ROOT=str(root), G17_LOGDIR=str(root / ("log-" + args[0].strip("-"))))
+        return subprocess.run(["bash", str(ROLLOUT / "g17-72-install-repin-hooks.sh"), *args],
+                              capture_output=True, text=True, env=env)
+
+    def test_g17_72_apply_and_rollback_roundtrip(self):
+        root, g, old = self._root()
+        try:
+            r = self._run(root, "--dry-run")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("G17_72_DRY_RUN=DONE", r.stdout)
+            self.assertEqual(g.read_text(), old)
+            r = self._run(root, "--apply")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            sd = root / "etc/systemd/system"
+            self.assertTrue((sd / "arda-foedus-protected-inodes-refresh.service").is_file())
+            self.assertTrue((sd / "arda-sophia-retire.service.d/20-gen17-protected-inodes-refresh.conf").is_file())
+            self.assertTrue((sd / "arda-sophia-foedus-refresh.service.d/20-gen17-protected-inodes-refresh.conf").is_file())
+            self.assertIn('8: "FOEDUS_DENY_PROTECTED_INODE"', g.read_text())
+            self.assertIn('10: "FOEDUS_DENY_NO_WRITE"', g.read_text())
+            logdir = root / "log-apply"
+            self.assertTrue((logdir / "rollback.manifest").is_file())
+            self.assertTrue((logdir / "g17-72.ROLLBACK-STAMP").is_file())
+            r = self._run(root, "--rollback", str(logdir))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertFalse((sd / "arda-foedus-protected-inodes-refresh.service").exists())
+            self.assertFalse((sd / "arda-sophia-retire.service.d/20-gen17-protected-inodes-refresh.conf").exists())
+            self.assertFalse((sd / "arda-sophia-foedus-refresh.service.d/20-gen17-protected-inodes-refresh.conf").exists())
+            self.assertEqual(g.read_text(), old)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_g17_72_refuses_unexpected_live_grade_reader(self):
+        root, g, old = self._root()
+        try:
+            g.write_text(old + "\n# local edit\n")
+            r = self._run(root, "--apply")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("refusing to overwrite", r.stdout)
+            self.assertFalse((root / "etc/systemd/system/arda-foedus-protected-inodes-refresh.service").exists())
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_g17_71_wires_repin_hooks_and_snapshots_them(self):
+        g = (ROLLOUT / "g17-71-install-gen17-boot.sh").read_text()
+        for needle in ('install -m 0644 "$HERE/systemd/$REPIN_UNIT"', 'arda-sophia-retire.service.d/$REPIN_DROPIN',
+                       'arda-sophia-foedus-refresh.service.d/$REPIN_DROPIN', '"$GRADE_SRC_LIVE"; do'):
+            self.assertIn(needle, g)
+
+    def test_arda_grade_reader_source_labels_reasons_8_to_10(self):
+        repo = (REPO / "gen16/foedus-sophia/foedus_grade_reader.py").read_text()
+        self.assertIn('8: "FOEDUS_DENY_PROTECTED_INODE"', repo)
+        self.assertIn('FOEDUS_REASON_NAMES.get(last_reason, f"UNKNOWN_{last_reason}")', repo)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
