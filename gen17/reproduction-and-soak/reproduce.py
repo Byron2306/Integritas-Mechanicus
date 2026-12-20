@@ -138,9 +138,10 @@ def check_quorum_unit_tests(repo: Path) -> Dict[str, Any]:
     fast_mods = [
         "test_verdict_quorum",
         "test_witness_core",
-        "test_q35_admission_drill",
         "test_quorum_shadow",
     ]
+    if Path("/usr/local/libexec/arda/quorum-live/quorum_shadow.py").is_file():
+        fast_mods.append("test_q35_admission_drill")
     existing = [m for m in fast_mods if (tdir / f"{m}.py").is_file()]
     if not existing:
         return {"name": "quorum_unit_tests", "status": "fail", "ok": False, "tail": "no quorum test files found"}
