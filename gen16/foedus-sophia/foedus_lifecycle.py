@@ -51,6 +51,7 @@ def _bootstrap_imports() -> None:
 _bootstrap_imports()
 
 import foedus_rows as R  # noqa: E402
+import foedus_evidence_archive as EA  # noqa: E402
 import sophia_foedus as S  # noqa: E402
 from foedus_projection import FOEDUS_SHA256, compile_projection  # noqa: E402
 from foedus_sign import sign_payload  # noqa: E402
@@ -299,15 +300,20 @@ def _write_lifecycle_receipt(
     apply: bool,
     receipt_out: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Persist a lifecycle receipt using AETERNITAS three-lifecycle separation.
+
+    - Historical evidence: append canonical hash-chained entry to archive/segment-NNNNNN.jsonl
+      (arda.foedus.evidence-segment.v1), avoiding unbounded per-event files in events/.
+    - Operational authorization: update sophia-current.json in-place under flock so st_ino
+      never changes across 30-minute refreshes (preventing BPF map orphan churn).
+    """
     rec = dict(payload)
     rec["receipt_sha256"] = _canonical_sha256(rec)
     if apply:
         current = receipt_dir / "sophia-current.json"
-        events = receipt_dir / "events"
-        ts_slug = rec["timestamp_utc"].replace(":", "").replace("-", "")
-        ev_file = events / f"{rec['action']}-{rec.get('cgroup_id', 'none')}-{ts_slug}.json"
-        _atomic_write_json(ev_file, rec, mode=0o640)
-        _atomic_write_json(current, rec, mode=0o644)
+        archive = EA.EvidenceArchive(receipt_dir / "archive", mode=0o640)
+        archive.append(rec, ts_utc=rec.get("timestamp_utc"))
+        EA.write_json_in_place(current, rec, mode=0o644)
     elif receipt_out:
         _atomic_write_json(Path(receipt_out), rec, mode=0o644)
     return rec

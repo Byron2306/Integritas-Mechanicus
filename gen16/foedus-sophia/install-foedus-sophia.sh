@@ -163,6 +163,7 @@ echo "LOGDIR=$LOGDIR"
 REQUIRED_SRCS=(
   "$SCRIPT_DIR/runtime/sophia-sentinel.c"
   "$SCRIPT_DIR/foedus_lifecycle.py"
+  "$SCRIPT_DIR/foedus_evidence_archive.py"
   "$SCRIPT_DIR/foedus_grade_reader.py"
   "$SCRIPT_DIR/sophia-admit"
   "$SCRIPT_DIR/sophia-refresh"
@@ -201,7 +202,7 @@ PROBE_OUT="$("$BUILD_TMP/sophia-sentinel" --probe)"
 echo "OK sentinel --probe: $PROBE_OUT"
 
 # Python syntax compile check
-python3 -m py_compile "$SCRIPT_DIR/foedus_lifecycle.py" "$SCRIPT_DIR/foedus_grade_reader.py"
+python3 -m py_compile "$SCRIPT_DIR/foedus_lifecycle.py" "$SCRIPT_DIR/foedus_evidence_archive.py" "$SCRIPT_DIR/foedus_grade_reader.py"
 echo "OK python compile check"
 
 # Verify systemd unit directives (no Delegate=, NoNewPrivileges=yes, empty CapabilityBoundingSet=)
@@ -374,6 +375,7 @@ fi
 # 6. Install self-contained FOEDUS lifecycle library & CLI wrappers under /usr/local/libexec/arda/foedus
 install -d -m 0755 -o root -g root "$FOEDUS_LIB_DIR" "$FOEDUS_LIB_DIR/vendor_foedus"
 install -m 0644 -o root -g root "$SCRIPT_DIR/foedus_lifecycle.py" "$FOEDUS_LIB_DIR/"
+install -m 0644 -o root -g root "$SCRIPT_DIR/foedus_evidence_archive.py" "$FOEDUS_LIB_DIR/"
 install -m 0644 -o root -g root "$SCRIPT_DIR/foedus_grade_reader.py" "$FOEDUS_LIB_DIR/"
 for w in sophia-admit sophia-refresh sophia-retire; do
   install -m 0755 -o root -g root "$SCRIPT_DIR/$w" "$FOEDUS_LIB_DIR/$w"

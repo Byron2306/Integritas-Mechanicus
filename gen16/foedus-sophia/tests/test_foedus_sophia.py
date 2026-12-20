@@ -461,7 +461,7 @@ class TestGenerationAndInstallerRegressions(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="sophia-installed-") as td:
             d = Path(td) / "usr/local/libexec/arda/foedus"
             (d / "vendor_foedus").mkdir(parents=True)
-            for n in ("foedus_lifecycle.py", "foedus_grade_reader.py", "sophia-admit", "sophia-refresh", "sophia-retire"):
+            for n in ("foedus_lifecycle.py", "foedus_evidence_archive.py", "foedus_grade_reader.py", "sophia-admit", "sophia-refresh", "sophia-retire"):
                 shutil.copy2(PKG / n, d / n)
             for src in (
                 repo / "gen15/foedus/foedus_rows.py",

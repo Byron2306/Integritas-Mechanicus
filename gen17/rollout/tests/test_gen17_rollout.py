@@ -483,14 +483,14 @@ class RepinHookTests(unittest.TestCase):
     UNIT = ROLLOUT / "systemd" / "arda-foedus-protected-inodes-refresh.service"
     RETIRE = ROLLOUT / "systemd-dropins" / "arda-sophia-retire.service.20-gen17-protected-inodes-refresh.conf"
     REFRESH = ROLLOUT / "systemd-dropins" / "arda-sophia-foedus-refresh.service.20-gen17-protected-inodes-refresh.conf"
-    START = "ExecStartPost=-/usr/bin/systemctl --no-block start arda-foedus-protected-inodes-refresh.service"
+    START = "ExecStartPost=/usr/bin/systemctl start arda-foedus-protected-inodes-refresh.service"
 
     def test_repin_unit_runs_in_system_slice_as_root(self):
         u = self.UNIT.read_text()
         self.assertIn("Slice=system.slice", u)
         self.assertIn("User=root", u)
         self.assertIn("Type=oneshot", u)
-        self.assertIn("ExecStart=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py --apply", u)
+        self.assertIn("ExecStart=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py --reconcile --min-free-rows 64", u)
         self.assertIn("ConditionPathExists=/sys/fs/bpf/arda/foedus_protected_inode_map", u)
         self.assertNotIn("RemainAfterExit=yes", u)  # must be re-startable after every trigger
         self.assertNotIn("arda-sophia.service\n", u.replace("Before=arda-sophia.service", ""))
@@ -498,7 +498,7 @@ class RepinHookTests(unittest.TestCase):
     def test_retire_dropin_hooks_start_and_stop(self):
         d = self.RETIRE.read_text()
         self.assertIn(self.START, d)
-        self.assertIn("ExecStopPost=-/usr/bin/systemctl --no-block start arda-foedus-protected-inodes-refresh.service", d)
+        self.assertIn("ExecStopPost=/usr/bin/systemctl start arda-foedus-protected-inodes-refresh.service", d)
         self.assertIn("Wants=arda-foedus-protected-inodes-refresh.service", d)
 
     def test_refresh_dropin_hooks_start_only(self):

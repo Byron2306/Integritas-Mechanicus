@@ -519,6 +519,87 @@ def collect_live_snapshot(
     }
 
 
+
+DEFAULT_BPF_MAP_MAX_ENTRIES = 256
+DEFAULT_BPF_MIN_FREE_ROWS = 64
+
+
+def verify_protected_inode_map_capacity(
+    map_data: Optional[Dict[str, Any]],
+    *,
+    min_free_rows: int = DEFAULT_BPF_MIN_FREE_ROWS,
+    max_entries_default: int = DEFAULT_BPF_MAP_MAX_ENTRIES,
+    require_zero_orphans: bool = True,
+) -> Dict[str, Any]:
+    """Verify foedus_protected_inode_map capacity and reconciliation health.
+
+    Accepts either an arda.foedus.reconcile-receipt.v1 dictionary or a capacity snapshot dict
+    with keys: resident (or resident_after), expected (or expected_count), orphans, missing,
+    max_entries.
+    """
+    if map_data is None:
+        return {
+            "status": "not_provided",
+            "ok": False,
+            "reasons": ["map_snapshot_not_provided"],
+        }
+    if not isinstance(map_data, dict):
+        return {
+            "status": "invalid",
+            "ok": False,
+            "reasons": ["map_snapshot_not_dict"],
+        }
+
+    reasons: List[str] = []
+    max_entries = map_data.get("max_entries", max_entries_default)
+    resident = map_data.get("resident_after", map_data.get("resident"))
+    expected = map_data.get("expected_count", map_data.get("expected"))
+    missing = map_data.get("missing", 0)
+    orphans = map_data.get("orphans")
+
+    if not isinstance(max_entries, int) or isinstance(max_entries, bool) or max_entries <= 0:
+        reasons.append(f"invalid_max_entries:{max_entries!r}")
+        max_entries = max_entries_default
+    if not isinstance(resident, int) or isinstance(resident, bool) or resident < 0:
+        reasons.append(f"invalid_resident:{resident!r}")
+    if expected is not None and (not isinstance(expected, int) or isinstance(expected, bool) or expected < 0):
+        reasons.append(f"invalid_expected:{expected!r}")
+    if not isinstance(missing, int) or isinstance(missing, bool) or missing < 0:
+        reasons.append(f"invalid_missing:{missing!r}")
+
+    if orphans is None and isinstance(resident, int) and isinstance(expected, int) and not isinstance(resident, bool) and not isinstance(expected, bool):
+        orphans = max(0, resident - expected)
+    elif orphans is not None and (not isinstance(orphans, int) or isinstance(orphans, bool) or orphans < 0):
+        reasons.append(f"invalid_orphans:{orphans!r}")
+
+    if map_data.get("schema") == "arda.foedus.reconcile-receipt.v1" and map_data.get("ok") is False:
+        reasons.append("reconcile_receipt_not_ok")
+
+    free_rows: Optional[int] = None
+    if isinstance(resident, int) and not isinstance(resident, bool):
+        free_rows = max_entries - resident
+        if resident > max_entries - min_free_rows:
+            reasons.append(f"free_rows_below_minimum:{free_rows}<{min_free_rows}")
+    if isinstance(missing, int) and not isinstance(missing, bool) and missing != 0:
+        reasons.append(f"missing_protected_inodes:{missing}")
+    if require_zero_orphans and isinstance(orphans, int) and not isinstance(orphans, bool) and orphans != 0:
+        reasons.append(f"orphan_protected_inodes:{orphans}")
+
+    return {
+        "status": "ok" if not reasons else "capacity_or_drift_failure",
+        "ok": len(reasons) == 0,
+        "map_name": map_data.get("map_name", "foedus_protected_inode_map"),
+        "max_entries": max_entries,
+        "resident": resident,
+        "expected": expected,
+        "orphans": orphans,
+        "missing": missing,
+        "free_rows": free_rows,
+        "minimum_free_rows": min_free_rows,
+        "reasons": reasons,
+    }
+
+
 def verify_snapshot(
     snapshot: Dict[str, Any],
     base_dir: Optional[Path] = None,
@@ -526,6 +607,10 @@ def verify_snapshot(
     min_soak_hours: float = 0.0,
     require_soak_target: bool = False,
     allow_unreadable_live_ledger: bool = False,
+    map_snapshot: Optional[Dict[str, Any]] = None,
+    min_free_rows: int = DEFAULT_BPF_MIN_FREE_ROWS,
+    skip_bpf_capacity: bool = False,
+    require_bpf_capacity: bool = False,
 ) -> Dict[str, Any]:
     """Verify a complete operational snapshot (boots + services + soak ledger)."""
     mb = verify_multi_boot(snapshot.get("boots") or [])
@@ -550,12 +635,25 @@ def verify_snapshot(
     )
     ledger_gate_ok = bool(ledger_res.get("ok")) or ledger_unreadable_allowed
 
+    raw_map = None if skip_bpf_capacity else (map_snapshot if map_snapshot is not None else snapshot.get("foedus_protected_inode_map"))
+    if skip_bpf_capacity:
+        bpf_cap_res = {"status": "skipped", "ok": True, "reasons": []}
+        bpf_gate_ok = True
+    elif raw_map is not None:
+        bpf_cap_res = verify_protected_inode_map_capacity(raw_map, min_free_rows=min_free_rows)
+        bpf_gate_ok = bool(bpf_cap_res["ok"])
+    else:
+        bpf_cap_res = verify_protected_inode_map_capacity(None, min_free_rows=min_free_rows)
+        bpf_gate_ok = not require_bpf_capacity
+
     already_verified = {
         "multi_boot_continuity_ok": mb["ok"],
         "service_stability_ok": sv["ok"],
         "ledger_integrity_ok": ledger_res.get("ok", False),
         "ledger_status": ledger_res.get("status"),
-        "ok": bool(mb["ok"] and sv["ok"] and ledger_gate_ok),
+        "bpf_map_capacity_ok": bpf_gate_ok,
+        "bpf_map_capacity_status": bpf_cap_res.get("status"),
+        "ok": bool(mb["ok"] and sv["ok"] and ledger_gate_ok and bpf_gate_ok),
     }
 
     if ledger_res.get("status") == "permission_denied_no_sudo":
@@ -591,6 +689,7 @@ def verify_snapshot(
         "multi_boot": mb,
         "services": sv,
         "ledger": ledger_res,
+        "foedus_protected_inode_map": bpf_cap_res,
     }
 
 
@@ -602,8 +701,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--transparency-dir", default=DEFAULT_TRANSPARENCY_DIR)
     ap.add_argument("--min-soak-hours", type=float, default=0.0, help="Target soak duration in hours (e.g. 72 or 168)")
     ap.add_argument("--require-soak-target", action="store_true", help="Fail exit code if observed_hours < --min-soak-hours")
+    ap.add_argument("--map-snapshot", help="Path to foedus_protected_inode_map capacity JSON or arda.foedus.reconcile-receipt.v1")
+    ap.add_argument("--min-free-rows", type=int, default=DEFAULT_BPF_MIN_FREE_ROWS,
+                    help=f"Minimum free slots required in foedus_protected_inode_map (default: {DEFAULT_BPF_MIN_FREE_ROWS})")
+    ap.add_argument("--skip-bpf-capacity", action="store_true", help="Skip foedus_protected_inode_map capacity check")
+    ap.add_argument("--require-bpf-capacity", action="store_true", help="Fail if no foedus_protected_inode_map snapshot is provided")
     ap.add_argument("--out-json", help="Optional path to write JSON verification report")
     args = ap.parse_args(argv)
+
+    loaded_map_snap: Optional[Dict[str, Any]] = None
+    if args.map_snapshot:
+        try:
+            loaded_map_snap = json.loads(Path(args.map_snapshot).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            print(json.dumps({"error": f"failed_to_read_map_snapshot:{e}"}), file=sys.stderr)
+            return 2
 
     if args.live:
         snap = collect_live_snapshot(
@@ -616,6 +728,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             min_soak_hours=args.min_soak_hours,
             require_soak_target=args.require_soak_target,
             allow_unreadable_live_ledger=(not args.require_soak_target),
+            map_snapshot=loaded_map_snap,
+            min_free_rows=args.min_free_rows,
+            skip_bpf_capacity=args.skip_bpf_capacity,
+            require_bpf_capacity=args.require_bpf_capacity,
         )
     elif args.snapshot:
         sp = Path(args.snapshot)
@@ -630,6 +746,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             ledger_override=Path(args.ledger) if args.ledger else None,
             min_soak_hours=args.min_soak_hours,
             require_soak_target=args.require_soak_target,
+            map_snapshot=loaded_map_snap,
+            min_free_rows=args.min_free_rows,
+            skip_bpf_capacity=args.skip_bpf_capacity,
+            require_bpf_capacity=args.require_bpf_capacity,
         )
     elif args.ledger:
         lres = verify_ledger(Path(args.ledger), min_soak_hours=args.min_soak_hours)
