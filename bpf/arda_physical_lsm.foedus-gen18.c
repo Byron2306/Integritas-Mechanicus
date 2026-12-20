@@ -212,6 +212,10 @@ struct {
 #define FOEDUS_DENY_MMAP_UNMEASURED     14U
 #define FOEDUS_DENY_BPF_MAP_MUTATION    15U
 
+/* GEN18 Wave 2 (P1 + P2): Network egress effect bit (bit 18; outside FOEDUS_ABSOLUTE_DENY_MASK 0x2f800) */
+#define FOEDUS_EFFECT_NET_EGRESS_MODEL  (1ULL << 18)
+#define ARDA_QUORUM_ABI_VERSION         1U
+
 /* GEN17: access mode bits (uapi/asm-generic fcntl.h, linux/fs.h FMODE_WRITE). */
 #define FOEDUS_O_ACCMODE                3U
 #define FOEDUS_O_WRONLY                 1U
@@ -305,6 +309,20 @@ _Static_assert(sizeof(struct foedus_enrolment_v1) == 8, "foedus enrolment ABI dr
 _Static_assert(sizeof(struct foedus_deny_stats_v1) == 32, "foedus deny stats ABI drift");
 _Static_assert(sizeof(struct arda_audit_event_v1) == 96, "arda_audit_event_v1 ABI drift");
 
+/* GEN18 Wave 2 (P1): 56 bytes, little-endian, no padding. Pinned at /sys/fs/bpf/arda/arda_quorum_state_map */
+struct arda_quorum_state_v1 {
+    __u64 updated_boottime_ns;  /* monotonic timestamp of last quorum round */
+    __u64 expires_boottime_ns;  /* fail-closed deadline if verifier stale */
+    __u64 active_generation;    /* bound ARDA active generation (fail-closed on mismatch) */
+    __u64 boot_id_lo;           /* lower 64 bits of kernel boot_id UUID */
+    __u64 boot_id_hi;           /* upper 64 bits of kernel boot_id UUID */
+    __u32 abi_version;          /* 1 */
+    __u32 quorum_ok;            /* 1 = green (cloud-hf + lan-acer), 0 = degraded/redline */
+    __u32 approvals_count;      /* distinct domain approvals counted */
+    __u32 max_vote_age_s;       /* freshness bound: max allowed vote age in seconds */
+};
+_Static_assert(sizeof(struct arda_quorum_state_v1) == 56, "arda_quorum_state_v1 ABI drift");
+
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 8192);
@@ -369,6 +387,14 @@ struct {
     __type(key, __u32);
     __type(value, __u64);
 } arda_audit_loss_counters SEC(".maps");
+
+/* GEN18 Wave 2 (P1): Shared quorum state map read by BEAST X6/X7 (1-slot ARRAY, 56B). */
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct arda_quorum_state_v1);
+} arda_quorum_state_map SEC(".maps");
 
 static __always_inline void
 arda_emit_audit_event(

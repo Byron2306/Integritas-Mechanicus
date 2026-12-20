@@ -42,8 +42,9 @@
 #define AUDIT_RINGBUF_MAP "arda_audit_ringbuf"
 #define AUDIT_SEQ_MAP "arda_audit_seq"
 #define AUDIT_LOSS_MAP "arda_audit_loss_counters"
+#define QUORUM_STATE_MAP "arda_quorum_state_map"
 #define GEN18_PROG_COUNT 4
-#define GEN18_MAP_COUNT 18
+#define GEN18_MAP_COUNT 19
 #define AUDIT_RINGBUF_BYTES (1U << 24)
 #define BPRM_LINK_PIN "foedus_gen15_bprm_link"
 #define FILE_LINK_PIN "foedus_gen15_file_open_link"
@@ -77,7 +78,19 @@ _Static_assert(sizeof(struct arda_policy_state) == 16, "policy_state ABI");
 _Static_assert(sizeof(struct arda_last_deny_event) == 40, "last_deny_event ABI");
 _Static_assert(sizeof(struct foedus_deny_stats_v1) == 32, "deny stats ABI");
 _Static_assert(sizeof(struct foedus_protected_inode_key_v1) == 16, "protected inode key ABI");
+struct arda_quorum_state_v1 {
+    uint64_t updated_boottime_ns;
+    uint64_t expires_boottime_ns;
+    uint64_t active_generation;
+    uint64_t boot_id_lo;
+    uint64_t boot_id_hi;
+    uint32_t abi_version;
+    uint32_t quorum_ok;
+    uint32_t approvals_count;
+    uint32_t max_vote_age_s;
+};
 _Static_assert(sizeof(struct arda_audit_event_v1) == 96, "arda_audit_event_v1 ABI");
+_Static_assert(sizeof(struct arda_quorum_state_v1) == 56, "arda_quorum_state_v1 ABI");
 
 struct pin_spec { const char *map_name; const char *pin_basename; };
 static const struct pin_spec arda_pins[] = {
@@ -98,6 +111,7 @@ static const struct pin_spec gen18_pins[] = {
     { AUDIT_RINGBUF_MAP, AUDIT_RINGBUF_MAP },
     { AUDIT_SEQ_MAP, AUDIT_SEQ_MAP },
     { AUDIT_LOSS_MAP, AUDIT_LOSS_MAP },
+    { QUORUM_STATE_MAP, QUORUM_STATE_MAP },
 };
 #define NPINS(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -182,6 +196,11 @@ static int check_topology(struct bpf_object *o) {
     m = bpf_object__find_map_by_name(o, AUDIT_LOSS_MAP);
     if (!m || bpf_map__type(m) != BPF_MAP_TYPE_PERCPU_ARRAY || bpf_map__key_size(m) != 4 || bpf_map__value_size(m) != 8 || bpf_map__max_entries(m) != 1) {
         fprintf(stderr, "FAIL: %s ABI mismatch\n", AUDIT_LOSS_MAP);
+        return -1;
+    }
+    m = bpf_object__find_map_by_name(o, QUORUM_STATE_MAP);
+    if (!m || bpf_map__type(m) != BPF_MAP_TYPE_ARRAY || bpf_map__key_size(m) != 4 || bpf_map__value_size(m) != 56 || bpf_map__max_entries(m) != 1) {
+        fprintf(stderr, "FAIL: %s ABI mismatch\n", QUORUM_STATE_MAP);
         return -1;
     }
     return 0;
