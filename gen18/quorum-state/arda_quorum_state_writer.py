@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import struct
 import sys
 import uuid
@@ -107,6 +108,78 @@ def unpack_quorum_state_v1(raw: bytes) -> Dict[str, Any]:
     }
 
 
+ROUND_ID_GENERATION_RE = re.compile(r"^r(\d+)-")
+_MISSING = object()
+
+
+def _coerce_positive_generation(value: Any) -> Optional[int]:
+    """Return value as a positive int generation, or None when it is not a valid generation."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, str) and value.strip().isdigit():
+        n = int(value.strip())
+        return n if n > 0 else None
+    return None
+
+
+def resolve_gate_generation(quorum_gate: Dict[str, Any]) -> Tuple[Optional[int], str, List[str]]:
+    r"""Resolve the gate's generation binding without trusting --expected-generation.
+
+    Order:
+      (a) explicit top-level active_generation or generation in the gate JSON;
+      (b) nested quorum.active_generation / round.generation;
+      (c) the live foedus_quorum_gate.py (arda.foedus.quorum_gate.v1) schema carries no
+          generation key, so fall back to the round_id prefix ^r(\d+)-
+          (e.g. r16-20261220T152833Z-... -> 16).
+
+    Returns (generation_or_None, source, reasons). Fails closed: a present-but-invalid key,
+    conflicting sources, or no resolvable generation yields invalid_gate_generation /
+    gate_generation_conflict reasons. The caller still cross-checks the result against
+    the expected generation.
+    """
+    reasons: List[str] = []
+    found: List[Tuple[str, int]] = []
+
+    def take(source: str, container: Any, key: str) -> None:
+        if not isinstance(container, dict):
+            return
+        raw = container.get(key, _MISSING)
+        if raw is _MISSING or raw is None:
+            return
+        gen = _coerce_positive_generation(raw)
+        if gen is None:
+            reasons.append(f"invalid_gate_generation:{source}={raw!r}")
+        else:
+            found.append((source, gen))
+
+    take("active_generation", quorum_gate, "active_generation")
+    take("generation", quorum_gate, "generation")
+    if not found and not reasons:
+        take("quorum.active_generation", quorum_gate.get("quorum"), "active_generation")
+        take("round.generation", quorum_gate.get("round"), "generation")
+    if not found and not reasons:
+        round_id = quorum_gate.get("round_id")
+        if isinstance(round_id, str):
+            m = ROUND_ID_GENERATION_RE.match(round_id.strip())
+            if m:
+                gen = _coerce_positive_generation(m.group(1))
+                if gen is None:
+                    reasons.append(f"invalid_gate_generation:round_id={round_id!r}")
+                else:
+                    found.append(("round_id", gen))
+    if reasons:
+        return None, "invalid", reasons
+    if not found:
+        return None, "none", ["invalid_gate_generation:None"]
+    distinct = {g for _, g in found}
+    if len(distinct) > 1:
+        detail = ",".join(f"{src}={g}" for src, g in found)
+        return None, "conflict", [f"gate_generation_conflict:{detail}"]
+    return found[0][1], "+".join(src for src, _ in found), []
+
+
 def evaluate_quorum_admission(
     quorum_gate: Dict[str, Any],
     *,
@@ -163,11 +236,11 @@ def evaluate_quorum_admission(
     if norm_expected_boot and norm_gate_boot != norm_expected_boot:
         reasons.append(f"boot_id_mismatch:{norm_gate_boot}!={norm_expected_boot}")
 
-    gate_gen = quorum_gate.get("active_generation")
+    gate_gen, gate_gen_source, gate_gen_reasons = resolve_gate_generation(quorum_gate)
     if not isinstance(expected_generation, int) or isinstance(expected_generation, bool) or expected_generation <= 0:
         reasons.append(f"invalid_expected_generation:{expected_generation!r}")
-    if not isinstance(gate_gen, int) or isinstance(gate_gen, bool) or gate_gen <= 0:
-        reasons.append(f"invalid_gate_generation:{gate_gen!r}")
+    if gate_gen is None:
+        reasons.extend(gate_gen_reasons or ["invalid_gate_generation:None"])
     elif gate_gen != expected_generation:
         reasons.append(f"active_generation_mismatch:{gate_gen}!={expected_generation}")
 
@@ -191,6 +264,8 @@ def evaluate_quorum_admission(
         "max_vote_age_s": max_vote_age_s,
         "oldest_counted_vote_age_s": vote_age,
         "round_id": quorum_gate.get("round_id", ""),
+        "gate_generation": gate_gen,
+        "gate_generation_source": gate_gen_source,
         "policy_id": quorum_gate.get("policy_id", ""),
         "quorum_ok": admitted,
         "admitted": admitted,
