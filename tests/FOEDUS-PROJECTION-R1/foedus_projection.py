@@ -45,6 +45,7 @@ EFFECT_BITS = {
     "MUTATE_BPF": 15,
     "MOUNT": 16,
     "HUMAN_AUTHORITY": 17,
+    "NET_EGRESS_MODEL": 18,
 }
 
 

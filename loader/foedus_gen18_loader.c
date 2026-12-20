@@ -37,19 +37,25 @@
 #define FILE_PROG "foedus_file_open_enforce"
 #define UNLINK_PROG "foedus_inode_unlink_enforce"
 #define RENAME_PROG "foedus_inode_rename_enforce"
+#define MMAP_PROG "foedus_mmap_file_guard"
+#define BPF_GUARD_PROG "foedus_bpf_map_guard"
 #define GEN15_FILE_PROG "foedus_file_open_audit"
 #define PROTECTED_MAP "foedus_protected_inode_map"
 #define AUDIT_RINGBUF_MAP "arda_audit_ringbuf"
 #define AUDIT_SEQ_MAP "arda_audit_seq"
 #define AUDIT_LOSS_MAP "arda_audit_loss_counters"
 #define QUORUM_STATE_MAP "arda_quorum_state_map"
-#define GEN18_PROG_COUNT 4
-#define GEN18_MAP_COUNT 19
+#define PROTECTED_MAP_IDS_MAP "arda_protected_map_ids"
+#define MMAP_MODE_MAP "arda_mmap_enforce_mode"
+#define GEN18_PROG_COUNT 6
+#define GEN18_MAP_COUNT 21
 #define AUDIT_RINGBUF_BYTES (1U << 24)
 #define BPRM_LINK_PIN "foedus_gen15_bprm_link"
 #define FILE_LINK_PIN "foedus_gen15_file_open_link"
 #define UNLINK_LINK_PIN "foedus_gen18_inode_unlink_link"
 #define RENAME_LINK_PIN "foedus_gen18_inode_rename_link"
+#define MMAP_LINK_PIN "foedus_gen18_mmap_file_link"
+#define BPF_GUARD_LINK_PIN "foedus_gen18_bpf_guard_link"
 
 struct arda_policy_state { uint64_t generation_hash_prefix; uint32_t redline_rule_count; uint32_t projection_flags; };
 struct arda_last_deny_event { uint64_t cgroup_id; uint64_t active_generation; unsigned long inode; unsigned int dev; uint32_t enforcement_mode; uint32_t deny_reason; };
@@ -112,6 +118,8 @@ static const struct pin_spec gen18_pins[] = {
     { AUDIT_SEQ_MAP, AUDIT_SEQ_MAP },
     { AUDIT_LOSS_MAP, AUDIT_LOSS_MAP },
     { QUORUM_STATE_MAP, QUORUM_STATE_MAP },
+    { PROTECTED_MAP_IDS_MAP, PROTECTED_MAP_IDS_MAP },
+    { MMAP_MODE_MAP, MMAP_MODE_MAP },
 };
 #define NPINS(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -161,7 +169,9 @@ static int check_topology(struct bpf_object *o) {
         !bpf_object__find_program_by_name(o, BPRM_PROG) ||
         !bpf_object__find_program_by_name(o, FILE_PROG) ||
         !bpf_object__find_program_by_name(o, UNLINK_PROG) ||
-        !bpf_object__find_program_by_name(o, RENAME_PROG)) {
+        !bpf_object__find_program_by_name(o, RENAME_PROG) ||
+        !bpf_object__find_program_by_name(o, MMAP_PROG) ||
+        !bpf_object__find_program_by_name(o, BPF_GUARD_PROG)) {
         fprintf(stderr, "FAIL: object is not the gen18 4-hook topology (%d programs)\n", n);
         return -1;
     }
@@ -201,6 +211,16 @@ static int check_topology(struct bpf_object *o) {
     m = bpf_object__find_map_by_name(o, QUORUM_STATE_MAP);
     if (!m || bpf_map__type(m) != BPF_MAP_TYPE_ARRAY || bpf_map__key_size(m) != 4 || bpf_map__value_size(m) != 56 || bpf_map__max_entries(m) != 1) {
         fprintf(stderr, "FAIL: %s ABI mismatch\n", QUORUM_STATE_MAP);
+        return -1;
+    }
+    m = bpf_object__find_map_by_name(o, PROTECTED_MAP_IDS_MAP);
+    if (!m || bpf_map__type(m) != BPF_MAP_TYPE_HASH || bpf_map__key_size(m) != 4 || bpf_map__value_size(m) != 4 || bpf_map__max_entries(m) != 64) {
+        fprintf(stderr, "FAIL: %s ABI mismatch\n", PROTECTED_MAP_IDS_MAP);
+        return -1;
+    }
+    m = bpf_object__find_map_by_name(o, MMAP_MODE_MAP);
+    if (!m || bpf_map__type(m) != BPF_MAP_TYPE_ARRAY || bpf_map__key_size(m) != 4 || bpf_map__value_size(m) != 4 || bpf_map__max_entries(m) != 1) {
+        fprintf(stderr, "FAIL: %s ABI mismatch\n", MMAP_MODE_MAP);
         return -1;
     }
     return 0;
