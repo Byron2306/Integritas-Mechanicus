@@ -1,0 +1,126 @@
+{
+  "boots": [
+    {
+      "anchored_at": "2026-12-20T03:40:28Z",
+      "boot_id": "c936fe08-7699-44ab-958e-26989d7c0979",
+      "commitment": {
+        "boot_id": "c936fe08-7699-44ab-958e-26989d7c0979",
+        "deployment_sha256": "49c78663f511e3b4c73dcfb6d6f389fe3f6da636d1094fee8deacea4a3ef5097",
+        "ek_chain_hash": "6d5e7924184164260f206effe078f75ef86f08571ddaf458d0bc6d8f0b3d6b4d",
+        "generation": 16,
+        "manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+        "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+        "pcr11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+        "schema": "arda.boot.transparency_commitment.v1"
+      },
+      "commitment_sha256": "3643f6b0fcab7fbc8d36ce8ff711b8762b70db354d070f6728a23e8f55951a66",
+      "github_run_id": 50576590849,
+      "rekor_anchored": true,
+      "rekor_log_index": 319617239
+    },
+    {
+      "anchored_at": "2026-12-20T05:45:15Z",
+      "boot_id": "b5238f33-2e58-493a-af4f-5447dd7a3063",
+      "commitment": {
+        "boot_id": "b5238f33-2e58-493a-af4f-5447dd7a3063",
+        "deployment_sha256": "49c78663f511e3b4c73dcfb6d6f389fe3f6da636d1094fee8deacea4a3ef5097",
+        "ek_chain_hash": "8656d4784b00dde5f60f28aaea3ce6950d9c727330668e51c8338e937b1942fb",
+        "generation": 16,
+        "manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+        "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+        "pcr11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+        "schema": "arda.boot.transparency_commitment.v1"
+      },
+      "commitment_sha256": "d2ac2c47836cf2e4f692ab0a8c5a79d8ba1be5009b80b499f3c5da899eece94d",
+      "github_run_id": 50587406402,
+      "rekor_anchored": true,
+      "rekor_log_index": 321731643
+    },
+    {
+      "anchored_at": "2026-12-20T07:04:27Z",
+      "boot_id": "9e545504-f5e6-484c-b2a0-eff558427943",
+      "commitment": {
+        "boot_id": "9e545504-f5e6-484c-b2a0-eff558427943",
+        "deployment_sha256": "bdfa8f79f0c294796b6dec65341dc368283e5019a6282f3acdd9de4ef6cbe8b0",
+        "ek_chain_hash": "212bcd9cf4c10fa45ada2f252e1471e07a0c029ff75fa0cbab43d3ce62978d59",
+        "generation": 16,
+        "manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+        "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+        "pcr11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+        "schema": "arda.boot.transparency_commitment.v1"
+      },
+      "commitment_sha256": "7ae7f28f31e9bd18abb96c5921226f26ce2dd87ad86b301029a8a1f88d5d4d81",
+      "github_run_id": 50594303136,
+      "rekor_anchored": true,
+      "rekor_log_index": 323164322
+    },
+    {
+      "boot_id": "f75ccee0-4294-4612-83a5-635d423fccf8",
+      "rekor_anchored": false,
+      "source": "journalctl_list_boots"
+    },
+    {
+      "boot_id": "82ca22e1-f55d-47fd-9453-5b3adf60b1c6",
+      "rekor_anchored": false,
+      "source": "journalctl_list_boots"
+    }
+  ],
+  "collected_at": "2026-12-20T08:07:00Z",
+  "fixture_kind": "scrubbed_public_operational_snapshot",
+  "mode": "offline_scrubbed_fixture",
+  "notes": "Public-safe operational snapshot derived from 3 Rekor-anchored cold boots (c936fe08, b5238f33, 9e545504) plus 2 subsequent cold boots (f75ccee0, 82ca22e1) on 2026-12-20, paired with a 6.033-hour hash-chained soak ledger sample. Honestly reflects early soak accumulation (< 72h target).",
+  "schema": "arda.qualification.soak_snapshot.v1",
+  "services": {
+    "arda-acer-reciprocal-verifier.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "running"
+    },
+    "arda-foedus-protected-inodes.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "exited"
+    },
+    "arda-gen10-guardian.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "running"
+    },
+    "arda-gen10-recovery-watchdog.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "running"
+    },
+    "arda-quorum-routine.timer": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "waiting"
+    },
+    "arda-ring0-verify.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "exited"
+    },
+    "arda-ring0.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "running"
+    },
+    "arda-soak-recorder.timer": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "waiting"
+    },
+    "arda-sophia-retire.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "exited"
+    },
+    "arda-sophia.service": {
+      "active_state": "active",
+      "n_restarts": 0,
+      "sub_state": "running"
+    }
+  },
+  "soak_ledger_path": "soak_ledger_sample.jsonl"
+}
