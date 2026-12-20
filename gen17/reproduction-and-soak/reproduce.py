@@ -134,19 +134,20 @@ def check_cleanroom_crypto(repo: Path, allow_skip_old_openssl: bool) -> Dict[str
 
 def check_quorum_unit_tests(repo: Path) -> Dict[str, Any]:
     qdir = repo / "gen16" / "quorum"
-    fast_tests = [
-        "gen16/quorum/tests/test_verdict_quorum.py",
-        "gen16/quorum/tests/test_witness_core.py",
-        "gen16/quorum/tests/test_q35_admission_drill.py",
-        "gen16/quorum/tests/test_quorum_shadow.py",
+    tdir = qdir / "tests"
+    fast_mods = [
+        "test_verdict_quorum",
+        "test_witness_core",
+        "test_q35_admission_drill",
+        "test_quorum_shadow",
     ]
-    existing = [t for t in fast_tests if (repo / t).is_file()]
+    existing = [m for m in fast_mods if (tdir / f"{m}.py").is_file()]
     if not existing:
         return {"name": "quorum_unit_tests", "status": "fail", "ok": False, "tail": "no quorum test files found"}
     r = run_cmd(
         [sys.executable, "-m", "unittest"] + existing + ["-q"],
         cwd=repo,
-        env_extra={"PYTHONPATH": str(qdir)},
+        env_extra={"PYTHONPATH": f"{qdir}{os.pathsep}{tdir}"},
         timeout=120,
     )
     return {
@@ -385,7 +386,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         "report_sha256": report_sha256,
         "report_json": str(json_path),
         "report_md": str(md_path),
-        "checks": [{"name": c["name"], "status": c["status"], "ok": c["ok"]} for c in checks],
+        "checks": [
+            {"name": c["name"], "status": c["status"], "ok": c["ok"], **({"tail": c.get("tail")} if not c["ok"] else {})}
+            for c in checks
+        ],
     }, indent=2, sort_keys=True))
     return 0 if overall_pass else 1
 
