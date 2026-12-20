@@ -1,0 +1,42 @@
+name: ARDA Clean-Room Crypto & Attestation Validation
+
+on:
+  push:
+    paths:
+      - 'gen17/crypto-validation/**'
+      - '.github/workflows/crypto-validation.yml'
+  pull_request:
+    paths:
+      - 'gen17/crypto-validation/**'
+      - '.github/workflows/crypto-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanroom-verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cryptography
+        run: python3 -m pip install --upgrade cryptography
+
+      - name: Run clean-room validator on public fixture bundle
+        run: |
+          python3 gen17/crypto-validation/verify_all.py \
+            --bundle gen17/crypto-validation/fixtures \
+            --allow-skip-old-openssl
+
+      - name: Run positive + negative/tamper unittest suite
+        run: python3 -m unittest discover -s gen17/crypto-validation/tests -v
+
+      - name: Run repository secret scan on gen17/crypto-validation
+        run: find gen17/crypto-validation -type f ! -path "*/__pycache__/*" -exec python3 gen16/attestation/tools/secret_scan.py {} +
