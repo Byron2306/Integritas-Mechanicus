@@ -1,0 +1,19 @@
+[Unit]
+Description=ARDA GEN18 Loss-Counted Audit RingBuf Consumer (AETERNITAS Archiver)
+After=local-fs.target arda-lsm.service
+ConditionPathExists=/sys/fs/bpf/arda/arda_audit_ringbuf
+
+[Service]
+Type=simple
+Slice=system.slice
+ExecStart=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen18/arda_ringbuf_consumer.py verify --archive-dir /var/lib/arda/foedus/archive
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/sys/fs/bpf/arda
+ReadWritePaths=/var/lib/arda/foedus/archive
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
