@@ -1,0 +1,4 @@
+models/metal-gtx.download filter=lfs diff=lfs merge=lfs -text
+models/LFM3-1.7B-Q4_K_M.gguf filter=lfs diff=lfs merge=lfs -text
+models/ara-lora/lora.safetensors filter=lfs diff=lfs merge=lfs -text
+models/ara-lora/optimizer.pt filter=lfs diff=lfs merge=lfs -text
