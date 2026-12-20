@@ -476,5 +476,110 @@ class BpfMapObjGetTests(unittest.TestCase):
         self.assertNotIn("os.open(", src)
         self.assertIn("BPF_OBJ_GET", src)
 
+
+
+class RepinHookTests(unittest.TestCase):
+    """GEN17 system.slice re-pin hooks (g17-72 / g17-71) and the arda-grade reason labels."""
+    UNIT = ROLLOUT / "systemd" / "arda-foedus-protected-inodes-refresh.service"
+    RETIRE = ROLLOUT / "systemd-dropins" / "arda-sophia-retire.service.20-gen17-protected-inodes-refresh.conf"
+    REFRESH = ROLLOUT / "systemd-dropins" / "arda-sophia-foedus-refresh.service.20-gen17-protected-inodes-refresh.conf"
+    START = "ExecStartPost=-/usr/bin/systemctl --no-block start arda-foedus-protected-inodes-refresh.service"
+
+    def test_repin_unit_runs_in_system_slice_as_root(self):
+        u = self.UNIT.read_text()
+        self.assertIn("Slice=system.slice", u)
+        self.assertIn("User=root", u)
+        self.assertIn("Type=oneshot", u)
+        self.assertIn("ExecStart=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py --apply", u)
+        self.assertIn("ConditionPathExists=/sys/fs/bpf/arda/foedus_protected_inode_map", u)
+        self.assertNotIn("RemainAfterExit=yes", u)  # must be re-startable after every trigger
+        self.assertNotIn("arda-sophia.service\n", u.replace("Before=arda-sophia.service", ""))
+
+    def test_retire_dropin_hooks_start_and_stop(self):
+        d = self.RETIRE.read_text()
+        self.assertIn(self.START, d)
+        self.assertIn("ExecStopPost=-/usr/bin/systemctl --no-block start arda-foedus-protected-inodes-refresh.service", d)
+        self.assertIn("Wants=arda-foedus-protected-inodes-refresh.service", d)
+
+    def test_refresh_dropin_hooks_start_only(self):
+        d = self.REFRESH.read_text()
+        self.assertIn(self.START, d)
+        self.assertNotIn("ExecStopPost", d)
+
+    def test_no_hook_inside_sophia_cgroup(self):
+        g = (ROLLOUT / "g17-71-install-gen17-boot.sh").read_text()
+        self.assertNotIn("ExecStartPost", g.split("arda-sophia.service.d/20-gen17-protected-inodes.conf")[1][:400])
+
+    def _root(self):
+        root = Path(tempfile.mkdtemp(prefix="g17-72-root-"))
+        sd = root / "etc/systemd/system"
+        sd.mkdir(parents=True)
+        (sd / "arda-sophia-retire.service").write_text("[Service]\nSlice=system.slice\n")
+        (sd / "arda-sophia-foedus-refresh.service").write_text("[Service]\nType=oneshot\n")
+        g = root / "usr/lib/arda/src/arda_os/backend/services/foedus_grade_reader.py"
+        g.parent.mkdir(parents=True)
+        repo = (REPO / "gen16/foedus-sophia/foedus_grade_reader.py").read_text()
+        old = "\n".join(l for l in repo.split("\n") if not l.strip().startswith(
+            ("# GEN17 lsm/file_open", "8: ", "9: ", "10: ")))
+        g.write_text(old)
+        pop = root / "usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py"
+        pop.parent.mkdir(parents=True)
+        pop.write_text("# stub\n")
+        return root, g, old
+
+    def _run(self, root, *args):
+        env = dict(os.environ, G17_ROOT=str(root), G17_LOGDIR=str(root / ("log-" + args[0].strip("-"))))
+        return subprocess.run(["bash", str(ROLLOUT / "g17-72-install-repin-hooks.sh"), *args],
+                              capture_output=True, text=True, env=env)
+
+    def test_g17_72_apply_and_rollback_roundtrip(self):
+        root, g, old = self._root()
+        try:
+            r = self._run(root, "--dry-run")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("G17_72_DRY_RUN=DONE", r.stdout)
+            self.assertEqual(g.read_text(), old)
+            r = self._run(root, "--apply")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            sd = root / "etc/systemd/system"
+            self.assertTrue((sd / "arda-foedus-protected-inodes-refresh.service").is_file())
+            self.assertTrue((sd / "arda-sophia-retire.service.d/20-gen17-protected-inodes-refresh.conf").is_file())
+            self.assertTrue((sd / "arda-sophia-foedus-refresh.service.d/20-gen17-protected-inodes-refresh.conf").is_file())
+            self.assertIn('8: "FOEDUS_DENY_PROTECTED_INODE"', g.read_text())
+            self.assertIn('10: "FOEDUS_DENY_NO_WRITE"', g.read_text())
+            logdir = root / "log-apply"
+            self.assertTrue((logdir / "rollback.manifest").is_file())
+            self.assertTrue((logdir / "g17-72.ROLLBACK-STAMP").is_file())
+            r = self._run(root, "--rollback", str(logdir))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertFalse((sd / "arda-foedus-protected-inodes-refresh.service").exists())
+            self.assertFalse((sd / "arda-sophia-retire.service.d/20-gen17-protected-inodes-refresh.conf").exists())
+            self.assertFalse((sd / "arda-sophia-foedus-refresh.service.d/20-gen17-protected-inodes-refresh.conf").exists())
+            self.assertEqual(g.read_text(), old)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_g17_72_refuses_unexpected_live_grade_reader(self):
+        root, g, old = self._root()
+        try:
+            g.write_text(old + "\n# local edit\n")
+            r = self._run(root, "--apply")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("refusing to overwrite", r.stdout)
+            self.assertFalse((root / "etc/systemd/system/arda-foedus-protected-inodes-refresh.service").exists())
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_g17_71_wires_repin_hooks_and_snapshots_them(self):
+        g = (ROLLOUT / "g17-71-install-gen17-boot.sh").read_text()
+        for needle in ('install -m 0644 "$HERE/systemd/$REPIN_UNIT"', 'arda-sophia-retire.service.d/$REPIN_DROPIN',
+                       'arda-sophia-foedus-refresh.service.d/$REPIN_DROPIN', '"$GRADE_SRC_LIVE"; do'):
+            self.assertIn(needle, g)
+
+    def test_arda_grade_reader_source_labels_reasons_8_to_10(self):
+        repo = (REPO / "gen16/foedus-sophia/foedus_grade_reader.py").read_text()
+        self.assertIn('8: "FOEDUS_DENY_PROTECTED_INODE"', repo)
+        self.assertIn('FOEDUS_REASON_NAMES.get(last_reason, f"UNKNOWN_{last_reason}")', repo)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

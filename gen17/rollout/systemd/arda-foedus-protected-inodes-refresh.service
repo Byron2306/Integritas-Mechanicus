@@ -1,0 +1,15 @@
+[Unit]
+Description=ARDA GEN17 FOEDUS protected-inode re-pin (system.slice; after Sophia admit/refresh/retire)
+Documentation=file:/usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py
+# Runs in system.slice as root, outside the enrolled Sophia cgroup where execve is denied.
+# Triggered by drop-ins on arda-sophia-retire.service (after Sophia starts, and after retire on stop) and on
+# arda-sophia-foedus-refresh.service (after each 30-minute refresh). Adds rows only; never removes rows.
+After=arda-ring0.service local-fs.target
+ConditionPathExists=/sys/fs/bpf/arda/foedus_protected_inode_map
+
+[Service]
+Type=oneshot
+Slice=system.slice
+User=root
+ExecStart=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py --apply
+TimeoutStartSec=60
