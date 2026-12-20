@@ -23,6 +23,12 @@ for sec in lsm/bprm_check_security lsm/file_open lsm/inode_unlink lsm/inode_rena
   fi
 done
 
+if readelf -sW "$OBJ" | grep -qF "arda_quorum_state_map"; then
+  ok "ELF map symbol present: arda_quorum_state_map"
+else
+  bad "ELF map symbol missing: arda_quorum_state_map"
+fi
+
 if "$LOADER" check-offline "$OBJ"; then
   ok "foedus_gen18_loader check-offline passed"
 else
