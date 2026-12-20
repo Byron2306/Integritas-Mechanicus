@@ -530,6 +530,7 @@ def verify_protected_inode_map_capacity(
     min_free_rows: int = DEFAULT_BPF_MIN_FREE_ROWS,
     max_entries_default: int = DEFAULT_BPF_MAP_MAX_ENTRIES,
     require_zero_orphans: bool = True,
+    rotation_transition_headroom: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Verify foedus_protected_inode_map capacity and reconciliation health.
 
@@ -575,11 +576,24 @@ def verify_protected_inode_map_capacity(
     if map_data.get("schema") == "arda.foedus.reconcile-receipt.v1" and map_data.get("ok") is False:
         reasons.append("reconcile_receipt_not_ok")
 
+    headroom = rotation_transition_headroom
+    if headroom is None:
+        headroom = map_data.get("rotation_transition_headroom", 0)
+    if not isinstance(headroom, int) or isinstance(headroom, bool) or headroom < 0:
+        reasons.append(f"invalid_rotation_transition_headroom:{headroom!r}")
+        headroom = 0
+
     free_rows: Optional[int] = None
+    peak_free_rows: Optional[int] = None
     if isinstance(resident, int) and not isinstance(resident, bool):
         free_rows = max_entries - resident
+        peak_free_rows = max_entries - (resident + headroom)
         if resident > max_entries - min_free_rows:
             reasons.append(f"free_rows_below_minimum:{free_rows}<{min_free_rows}")
+        if headroom > 0 and peak_free_rows < min_free_rows:
+            reasons.append(
+                f"rotation_transition_free_rows_below_minimum:{peak_free_rows}<{min_free_rows}"
+            )
     if isinstance(missing, int) and not isinstance(missing, bool) and missing != 0:
         reasons.append(f"missing_protected_inodes:{missing}")
     if require_zero_orphans and isinstance(orphans, int) and not isinstance(orphans, bool) and orphans != 0:
@@ -595,7 +609,67 @@ def verify_protected_inode_map_capacity(
         "orphans": orphans,
         "missing": missing,
         "free_rows": free_rows,
+        "rotation_transition_headroom": headroom,
+        "peak_free_rows_during_rotation": peak_free_rows,
         "minimum_free_rows": min_free_rows,
+        "reasons": reasons,
+    }
+
+
+DEFAULT_ROTATION_TRANSITION_HEADROOM = 3
+
+
+def verify_ringbuf_zero_silent_loss(
+    accounting: Optional[Dict[str, Any]],
+    *,
+    archive_loss_receipts: int = 0,
+) -> Dict[str, Any]:
+    """Verify GEN18 4-way audit accounting (produced/persisted/lost/pending) has zero silent loss.
+
+    Passes iff accounting invariant holds (produced == persisted + lost + pending, all >= 0)
+    AND either lost == 0 or every non-zero loss is explicitly attested by archive_loss_receipts > 0.
+    """
+    if accounting is None:
+        return {
+            "status": "not_provided",
+            "ok": False,
+            "reasons": ["audit_accounting_not_provided"],
+        }
+    if not isinstance(accounting, dict):
+        return {
+            "status": "invalid",
+            "ok": False,
+            "reasons": ["audit_accounting_not_dict"],
+        }
+
+    reasons: List[str] = []
+    produced = accounting.get("produced")
+    persisted = accounting.get("persisted")
+    lost = accounting.get("lost")
+    pending = accounting.get("pending")
+    invariant_ok = accounting.get("invariant_ok")
+
+    for name, val in (("produced", produced), ("persisted", persisted), ("lost", lost), ("pending", pending)):
+        if not isinstance(val, int) or isinstance(val, bool) or val < 0:
+            reasons.append(f"invalid_{name}:{val!r}")
+
+    if invariant_ok is not True:
+        reasons.append("accounting_invariant_not_ok")
+
+    if not reasons and produced != persisted + lost + pending:
+        reasons.append(f"accounting_sum_mismatch:{produced}!={persisted}+{lost}+{pending}")
+
+    if isinstance(lost, int) and not isinstance(lost, bool) and lost > 0 and archive_loss_receipts <= 0:
+        reasons.append(f"unattested_silent_loss:{lost}")
+
+    return {
+        "status": "ok" if not reasons else "audit_accounting_failure",
+        "ok": len(reasons) == 0,
+        "produced": produced,
+        "persisted": persisted,
+        "lost": lost,
+        "pending": pending,
+        "archive_loss_receipts": archive_loss_receipts,
         "reasons": reasons,
     }
 

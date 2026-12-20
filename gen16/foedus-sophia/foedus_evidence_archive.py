@@ -297,6 +297,22 @@ class EvidenceArchive:
             return entry
 
 
+    ALLOWED_AUDIT_SCHEMAS = (
+        "arda.audit.ringbuf-event.v1",
+        "arda.audit.loss-receipt.v1",
+        "arda.audit.accounting-receipt.v1",
+    )
+
+    def append_audit_event(self, event: Dict[str, Any], *, ts_utc: Optional[str] = None) -> Dict[str, Any]:
+        """Validate and append an ARDA GEN18 audit ringbuf event or accounting/loss receipt."""
+        if not isinstance(event, dict):
+            raise ArchiveError("audit_event_must_be_dict")
+        schema = event.get("schema")
+        if schema not in self.ALLOWED_AUDIT_SCHEMAS:
+            raise ArchiveError(f"unsupported_audit_schema:{schema!r}")
+        return self.append(event, ts_utc=ts_utc)
+
+
 def verify_archive(archive_dir: Path | str) -> Dict[str, Any]:
     """Verify hash-chain integrity across all segments and sealed manifests in archive_dir."""
     adir = Path(archive_dir)
