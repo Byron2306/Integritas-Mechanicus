@@ -20,8 +20,19 @@ CONF_DIR=/etc/arda/gen16-verifier
 CONF="$CONF_DIR/verifier-config.json"
 POL="$CONF_DIR/pcr-policy.json"
 BASE="$CONF_DIR/approved-pcr-baseline.json"
-DROPIN_DIR=/etc/systemd/system/arda-phase4-remote-verifier.service.d
-DROPIN="$DROPIN_DIR/gen16-verifier-config.conf"
+# The live Lenovo-facing verifier on the Acer is arda-lenovo-r13-verifier.service (overlay
+# /home/byron/arda-lenovo-r13-gen16, drop-in gen16.conf). arda-phase4-remote-verifier.service does not exist there.
+# Pick the r13 unit when it is installed; G16_ACER_UNIT overrides.
+if [[ -n "${G16_ACER_UNIT:-}" ]]; then
+  ACER_UNIT="$G16_ACER_UNIT"
+elif [[ -f /etc/systemd/system/arda-lenovo-r13-verifier.service ]]; then
+  ACER_UNIT=arda-lenovo-r13-verifier.service
+else
+  ACER_UNIT=arda-phase4-remote-verifier.service
+fi
+DROPIN_DIR="/etc/systemd/system/$ACER_UNIT.d"
+if [[ "$ACER_UNIT" == arda-lenovo-r13-verifier.service ]]; then DROPIN="$DROPIN_DIR/gen16.conf"; else DROPIN="$DROPIN_DIR/gen16-verifier-config.conf"; fi
+OVERLAY="${G16_ACER_OVERLAY-/home/byron/arda-lenovo-r13-gen16}"
 ROLLBACK_EXTRA=("$CONF" "$POL" "$BASE" "$DROPIN")
 declare -A PRE=() POST=()
 ORDER=()
@@ -68,7 +79,7 @@ verify() {
     echo "--- baseline preview"
     build_baseline "$LOGDIR/baseline-preview.json" || ok=1
   fi
-  echo "--- current config state"
+  echo "--- current config state (unit $ACER_UNIT)"
   for f in "$CONF" "$POL" "$BASE" "$DROPIN"; do [[ -e "$f" ]] && echo "present $f" || echo "absent  $f"; done
   return $ok
 }
@@ -98,10 +109,18 @@ case "$MODE" in
 JSON
     atomic_install "$LOGDIR/verifier-config.json" "$CONF" 0644
     install -d -m 0755 -o root -g root "$DROPIN_DIR"
-    printf '[Service]\nEnvironment=ARDA_VERIFIER_CONFIG=%s\n' "$CONF" > "$LOGDIR/gen16-verifier-config.conf"
+    # Keep an existing overlay PYTHONPATH line; add ARDA_PCR_POLICY_PATH (live fix 20 Dec 2026: without the gen16
+    # gate + this variable the Acer gate fell back to the legacy selection 0,1,7,11).
+    {
+      echo '[Service]'
+      if [[ -f "$DROPIN" ]]; then grep -E '^Environment=PYTHONPATH=' "$DROPIN" || true
+      elif [[ "$ACER_UNIT" == arda-lenovo-r13-verifier.service && -d "$OVERLAY/arda_os" ]]; then echo "Environment=PYTHONPATH=$OVERLAY/arda_os"; fi
+      echo "Environment=ARDA_VERIFIER_CONFIG=$CONF"
+      echo "Environment=ARDA_PCR_POLICY_PATH=$POL"
+    } > "$LOGDIR/gen16-verifier-config.conf"
     atomic_install "$LOGDIR/gen16-verifier-config.conf" "$DROPIN" 0644
     rollback_stamp
-    echo "written. Not active until: sudo systemctl daemon-reload && sudo systemctl restart arda-phase4-remote-verifier.service (Byron, separately)" ;;
+    echo "written. Not active until: sudo systemctl daemon-reload && sudo systemctl restart $ACER_UNIT (Byron, separately)" ;;
   rollback)
     need_root
     dir="${ROLLBACK_DIR:-$(latest_state_dir g16-31)}"

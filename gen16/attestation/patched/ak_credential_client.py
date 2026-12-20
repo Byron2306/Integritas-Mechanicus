@@ -216,7 +216,22 @@ class VerifierSessionClient:
             with open(blob_path, "wb") as handle:
                 handle.write(blob)
             command = self.command_builder(ak_ctx, ek_ctx, blob_path, out_path)
-            completed = self.runner(command, capture_output=True, text=True, check=False)
+            sess_path = None
+            if self.command_builder is _activatecredential_command:
+                tpm2_bin = shutil.which("tpm2") or "/usr/bin/tpm2"
+                sess_path = os.path.join(tmp, "session.ctx")
+                for sub in ([tpm2_bin, "startauthsession", "--policy-session", "-S", sess_path],
+                            [tpm2_bin, "policysecret", "-S", sess_path, "-c", "e"]):
+                    r = self.runner(sub, capture_output=True, text=True, check=False)
+                    if r.returncode != 0:
+                        raise AkCredentialClientError(f"{sub[1]} failed: " + (r.stderr or "").strip()[:300])
+                command = [*command, "-P", f"session:{sess_path}"]
+            try:
+                completed = self.runner(command, capture_output=True, text=True, check=False)
+            finally:
+                if sess_path and os.path.isfile(sess_path):
+                    self.runner([shutil.which("tpm2") or "/usr/bin/tpm2", "flushcontext", sess_path],
+                                capture_output=True, text=True, check=False)
             if completed.returncode != 0:
                 raise AkCredentialClientError("tpm2_activatecredential failed: "
                                               + (completed.stderr or "").strip()[:300])

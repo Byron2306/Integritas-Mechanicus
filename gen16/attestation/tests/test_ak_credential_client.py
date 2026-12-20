@@ -368,5 +368,98 @@ class PostBootWiring(unittest.TestCase):
         self.assertEqual(src.count('getattr(self, "_gen16_verifier_nonce", None) == nonce'), 2)
 
 
+class PlutonPolicySecretSession(ClientAgainstAcer):
+    """gen16 live fix: with the default command builder, ActivateCredential runs under an endorsement
+    policy session (tpm2 startauthsession --policy-session + tpm2 policysecret -c e) passed as
+    -P session:<ctx>, and the session is flushed afterwards. Mirrors the file proven live on the Lenovo."""
+
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+        self.fail_on = None
+        self.activate_rc = 0
+        self.raise_on_activate = False
+        orig = C.shutil.which
+        C.shutil.which = lambda name, *a, **k: {"tpm2": "/usr/bin/tpm2", "tpm2_activatecredential": "/usr/bin/tpm2_activatecredential"}.get(name)
+        self.addCleanup(setattr, C.shutil, "which", orig)
+
+    def session_runner(self, command, **kwargs):
+        self.calls.append(list(command))
+        if command[0] == "/usr/bin/tpm2" and command[1] in ("startauthsession", "policysecret", "flushcontext"):
+            if command[1] == self.fail_on:
+                return FakeCompleted(1, f"{command[1]} refused")
+            if command[1] == "startauthsession":
+                Path(command[command.index("-S") + 1]).write_bytes(b"session-ctx")
+            return FakeCompleted(0)
+        if self.raise_on_activate:
+            raise OSError("runner crashed")
+        if self.activate_rc:
+            return FakeCompleted(self.activate_rc, "policy fail")
+        return self.runner(command, **kwargs)
+
+    def default_client(self):
+        return C.VerifierSessionClient("http://100.100.171.61:8766/verify/phase4", poster=self.poster,
+                                       runner=self.session_runner)
+
+    def names(self):
+        return [c[1] if c[0] == "/usr/bin/tpm2" else Path(c[0]).name for c in self.calls]
+
+    def test_default_builder_is_the_production_one(self):
+        self.assertIs(self.default_client().command_builder, C._activatecredential_command)
+
+    def test_policy_session_order_and_session_prefix(self):
+        c = self.default_client()
+        nonce = c.begin(self.ev)
+        self.assertEqual(self.names(), ["startauthsession", "policysecret", "tpm2_activatecredential", "flushcontext"])
+        start, pol, act, flush = self.calls
+        self.assertEqual(start[1:4], ["startauthsession", "--policy-session", "-S"])
+        sess = start[4]
+        self.assertTrue(sess.endswith("/session.ctx"), sess)
+        self.assertEqual(pol, ["/usr/bin/tpm2", "policysecret", "-S", sess, "-c", "e"])
+        self.assertEqual(act[act.index("-P") + 1], f"session:{sess}")
+        self.assertEqual(act[act.index("-P") + 1].split(":", 1)[0], "session")
+        self.assertIn(self.ev + "/ak/ak.ctx", act)
+        self.assertIn(self.ev + "/ak/primary.ctx", act)
+        self.assertEqual(flush, ["/usr/bin/tpm2", "flushcontext", sess])
+        # the recovered secret still proves the credential to the Acer
+        ev = self.quote(nonce)
+        out = self.verify(ev, c.finish(self.ev))
+        self.assertEqual(out["failures"], [])
+        self.assertTrue(out["ak_credential"]["ok"])
+
+    def test_session_flushed_when_activate_fails(self):
+        self.activate_rc = 1
+        with self.assertRaisesRegex(C.AkCredentialClientError, "activatecredential failed"):
+            self.default_client().begin(self.ev)
+        self.assertEqual(self.names()[-1], "flushcontext")
+
+    def test_session_flushed_when_runner_raises(self):
+        self.raise_on_activate = True
+        with self.assertRaises(OSError):
+            self.default_client().begin(self.ev)
+        self.assertEqual(self.names()[-1], "flushcontext")
+
+    def test_startauthsession_failure_refused_without_activate(self):
+        self.fail_on = "startauthsession"
+        with self.assertRaisesRegex(C.AkCredentialClientError, "startauthsession failed"):
+            self.default_client().begin(self.ev)
+        self.assertNotIn("tpm2_activatecredential", self.names())
+
+    def test_policysecret_failure_refused_without_activate(self):
+        # As proven live: a policysecret failure raises before ActivateCredential. The session file lives in the
+        # TemporaryDirectory, which is removed on exit (the TPM session itself expires / is left to the TPM).
+        self.fail_on = "policysecret"
+        with self.assertRaisesRegex(C.AkCredentialClientError, "policysecret failed"):
+            self.default_client().begin(self.ev)
+        self.assertEqual(self.names()[:2], ["startauthsession", "policysecret"])
+        self.assertNotIn("tpm2_activatecredential", self.names())
+
+    def test_injected_builder_keeps_plain_command(self):
+        c = self.client(runner=self.session_runner)
+        c.begin(self.ev)
+        self.assertEqual(self.names(), ["tpm2_activatecredential"])
+        self.assertNotIn("-P", self.calls[0])
+
+
 if __name__ == "__main__":
     unittest.main()
