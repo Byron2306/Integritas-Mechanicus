@@ -1,0 +1,17 @@
+[Unit]
+Description=ARDA FOEDUS Sophia retirement control plane (runs in system.slice, outside the enrolled Sophia cgroup)
+Documentation=man:systemd.service(5)
+# Bound to the Sophia service: started together with it (Wants= in arda-sophia.service) and stopped whenever
+# arda-sophia.service stops or fails, including a failed ExecStartPre. ExecStop then runs sophia-retire here,
+# in system.slice, where execve is not restricted by the Sophia enrolment.
+BindsTo=arda-sophia.service
+After=arda-sophia.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Slice=system.slice
+User=root
+ExecStart=/bin/true
+ExecStop=/usr/local/libexec/arda/foedus/sophia-retire --apply
+TimeoutStopSec=60

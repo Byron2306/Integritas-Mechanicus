@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Thin CLI entrypoint for sophia-admit."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import foedus_lifecycle  # noqa: E402
+
+if __name__ == "__main__":
+    foedus_lifecycle.main(default_cmd="admit")

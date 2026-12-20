@@ -21,7 +21,7 @@ The projection row goes through the qualified P2.1 TransactionalProjector (verif
 journal PREPARED -> map write -> MAP_WRITTEN -> ledger consume -> COMMITTED). Signed envelopes are verified with the
 production FOEDUS authority public key; the QUALIFICATION-ONLY key is refused unless --qualification-key-ok (dry-run only).
 """
-import argparse, contextlib, datetime as dt, fcntl, hashlib, json, os, shutil, struct, subprocess, sys, tempfile, time
+import argparse, contextlib, ctypes, datetime as dt, errno, fcntl, hashlib, json, os, shutil, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -93,6 +93,72 @@ def bpftool_argv(op, m, key, value=None):
     return a
 
 
+_BPFTOOL_MISSING_MARKERS = ('not found', 'no such file', 'enoent')
+
+
+def _bpftool_json_errors(text):
+    """Collect every string under an "error" key in a JSON document (recursively), if text is JSON."""
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return []
+    found = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            e = o.get('error')
+            if isinstance(e, str):
+                found.append(e)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(obj)
+    return found
+
+
+def bpftool_missing(p):
+    """True when a failed bpftool lookup/delete means 'no such key/pin'.
+
+    With -j, bpftool writes errors to STDOUT as {"error": "..."} (stderr stays empty); a missing key on
+    `bpftool -j map lookup` prints the JSON literal `null`. Without -j, errors go to stderr ("Error: ...").
+    Check both streams."""
+    out = (getattr(p, 'stdout', '') or '').strip()
+    err = (getattr(p, 'stderr', '') or '').strip()
+    if out == 'null':
+        return True
+    texts = [out, err] + _bpftool_json_errors(out) + _bpftool_json_errors(err)
+    low = ' \n '.join(texts).lower()
+    return any(m in low for m in _BPFTOOL_MISSING_MARKERS)
+
+
+def bpftool_detail(p):
+    """Both output streams, for error messages (either may carry the bpftool error text)."""
+    out = (getattr(p, 'stdout', '') or '').strip()
+    err = (getattr(p, 'stderr', '') or '').strip()
+    return f'rc={p.returncode} stderr={err[:200]!r} stdout={out[:200]!r}'
+
+
+def bpftool_lookup_value(stdout):
+    """Decode a successful `bpftool -j map lookup`: {"key": [...], "value": ["0x..", ...]} (plus an optional
+    "formatted" object when the map has BTF). Returns bytes, or None for the JSON `null` (key missing)."""
+    data = json.loads(stdout)
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        raise OSError(f'bpftool lookup: unexpected JSON {stdout.strip()[:200]!r}')
+    v = data.get('value')
+    if isinstance(v, list):
+        return bytes(int(x, 16) if isinstance(x, str) else int(x) for x in v)
+    fmt = data.get('formatted')
+    if isinstance(fmt, dict) and isinstance(fmt.get('value'), list):
+        fv = fmt['value']
+        if all(isinstance(x, int) for x in fv):
+            return bytes(fv)
+    raise OSError(f'bpftool lookup: unparsed value {stdout.strip()[:200]!r}')
+
+
 class BpftoolBackend:
     """Root only. /usr/sbin/bpftool map update|lookup|delete on the canonical pins. Not exercised offline except
     through an injected runner (tests)."""
@@ -103,26 +169,148 @@ class BpftoolBackend:
     def update(self, m, key, value):
         p = self.run(bpftool_argv('update', m, key, value))
         if p.returncode:
-            raise OSError(f'bpftool update {m} failed: {p.stderr.strip()[:200]}')
+            raise OSError(f'bpftool update {m} failed: {bpftool_detail(p)}')
 
     def lookup(self, m, key):
         argv = [BPFTOOL, '-j', 'map', 'lookup', 'pinned', os.path.join(R.PIN_ROOT, R.MAPS[m][0]), 'key', 'hex', *hexargs(key)]
         p = self.run(argv)
         if p.returncode:
-            if 'No such file or directory' in p.stderr or 'not found' in p.stderr.lower():
+            if bpftool_missing(p):
                 return None
-            raise OSError(f'bpftool lookup {m} failed: {p.stderr.strip()[:200]}')
-        v = json.loads(p.stdout).get('value')
-        if isinstance(v, list):
-            return bytes(int(x, 16) for x in v)
-        raise OSError(f'bpftool lookup {m}: unparsed value')
+            raise OSError(f'bpftool lookup {m} failed: {bpftool_detail(p)}')
+        try:
+            return bpftool_lookup_value(p.stdout)
+        except ValueError as exc:
+            raise OSError(f'bpftool lookup {m}: unparsed output {bpftool_detail(p)}') from exc
 
     def delete(self, m, key):
         p = self.run(bpftool_argv('delete', m, key))
         if p.returncode:
-            if 'No such file or directory' in p.stderr or 'not found' in p.stderr.lower():
+            if bpftool_missing(p):
                 return False
-            raise OSError(f'bpftool delete {m} failed: {p.stderr.strip()[:200]}')
+            raise OSError(f'bpftool delete {m} failed: {bpftool_detail(p)}')
+        return True
+
+
+# bpf(2) commands (uapi/linux/bpf.h)
+_BPF_MAP_LOOKUP_ELEM, _BPF_MAP_UPDATE_ELEM, _BPF_MAP_DELETE_ELEM, _BPF_OBJ_GET = 1, 2, 3, 7
+_SYS_BPF = {'x86_64': 321, 'aarch64': 280}.get(os.uname().machine)
+
+
+class _BpfAttr(ctypes.Structure):
+    """bpf_attr for MAP_LOOKUP/UPDATE/DELETE/GET_NEXT_KEY: u32 map_fd, pad, u64 key, u64 value/next_key, u64 flags."""
+    _fields_ = [('a', ctypes.c_uint32), ('b', ctypes.c_uint32), ('c', ctypes.c_uint64),
+                ('d', ctypes.c_uint64), ('e', ctypes.c_uint64)]
+
+
+class _BpfObjAttr(ctypes.Structure):
+    """bpf_attr for BPF_OBJ_GET: u64 pathname, u32 bpf_fd, u32 file_flags."""
+    _fields_ = [('pathname', ctypes.c_uint64), ('bpf_fd', ctypes.c_uint32), ('file_flags', ctypes.c_uint32)]
+
+
+class BpfSyscallBackend:
+    """Root apply backend. Reads/writes the canonical pinned maps with the bpf(2) syscall directly from this
+    process: NO execve. Once this cgroup has an active_generation row (or a FOEDUS enrolment row without one),
+    the live gen15 bprm_check_security denies every execve in it except the measured sophia-sentinel, so a
+    bpftool child (or openssl) would get EPERM. bpftool is kept only as a fallback before enforcement arms."""
+
+    def __init__(self, bpftool_fallback=None):
+        if _SYS_BPF is None:
+            raise OSError(f'bpf syscall backend: unsupported machine {os.uname().machine}')
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.fds = {}
+        self.fallback = bpftool_fallback if bpftool_fallback is not None else BpftoolBackend()
+
+    def _bpf(self, cmd, attr):
+        ctypes.set_errno(0)
+        rc = self.libc.syscall(ctypes.c_long(_SYS_BPF), ctypes.c_int(cmd), ctypes.byref(attr),
+                               ctypes.c_uint(ctypes.sizeof(attr)))
+        return rc, ctypes.get_errno()
+
+    def _fd(self, m):
+        if m not in self.fds:
+            pin = os.path.join(R.PIN_ROOT, R.MAPS[m][0])
+            buf = ctypes.create_string_buffer(pin.encode())
+            attr = _BpfObjAttr()
+            attr.pathname = ctypes.addressof(buf)
+            rc, err = self._bpf(_BPF_OBJ_GET, attr)
+            if rc < 0:
+                raise OSError(err, f'bpf OBJ_GET {pin} failed: {os.strerror(err)}')
+            self.fds[m] = rc
+        return self.fds[m]
+
+    @staticmethod
+    def _check_sizes(m, key, value=None):
+        _, ks, vs = R.MAPS[m]
+        if len(key) != ks or (value is not None and len(value) != vs):
+            raise OSError(f'bpf map {m}: bad key/value size')
+
+    def lookup(self, m, key):
+        self._check_sizes(m, key)
+        fd = self._fd(m)
+        kbuf = ctypes.create_string_buffer(bytes(key), len(key))
+        vbuf = ctypes.create_string_buffer(R.MAPS[m][2] + 8)   # sized for this CPU; kernel writes value_size bytes
+        attr = _BpfAttr()
+        attr.a, attr.b = fd, 0
+        attr.c, attr.d = ctypes.addressof(kbuf), ctypes.addressof(vbuf)
+        rc, err = self._bpf(_BPF_MAP_LOOKUP_ELEM, attr)
+        if rc < 0:
+            if err == errno.ENOENT:
+                return None
+            raise OSError(err, f'bpf lookup {m} failed: {os.strerror(err)}')
+        return vbuf.raw[:R.MAPS[m][2]]
+
+    def get_next_key(self, m, key=None):
+        """Next key after key (None = first). Returns key bytes or None at the end."""
+        fd = self._fd(m)
+        ks = R.MAPS[m][1]
+        kbuf = ctypes.create_string_buffer(bytes(key), ks) if key is not None else None
+        nbuf = ctypes.create_string_buffer(ks + 8)
+        attr = _BpfAttr()
+        attr.a, attr.b = fd, 0
+        attr.c = ctypes.addressof(kbuf) if kbuf is not None else 0
+        attr.d = ctypes.addressof(nbuf)
+        rc, err = self._bpf(4, attr)   # BPF_MAP_GET_NEXT_KEY
+        if rc < 0:
+            if err == errno.ENOENT:
+                return None
+            raise OSError(err, f'bpf get_next_key {m} failed: {os.strerror(err)}')
+        return nbuf.raw[:ks]
+
+    def keys(self, m):
+        out, k = [], None
+        while True:
+            k = self.get_next_key(m, k)
+            if k is None:
+                return out
+            out.append(k)
+            if len(out) > 100000:
+                raise OSError(f'bpf map {m}: iteration runaway')
+
+    def update(self, m, key, value):
+        self._check_sizes(m, key, value)
+        fd = self._fd(m)
+        kbuf = ctypes.create_string_buffer(bytes(key), len(key))
+        vbuf = ctypes.create_string_buffer(bytes(value), len(value))
+        attr = _BpfAttr()
+        attr.a, attr.b = fd, 0
+        attr.c, attr.d, attr.e = ctypes.addressof(kbuf), ctypes.addressof(vbuf), 0   # BPF_ANY
+        rc, err = self._bpf(_BPF_MAP_UPDATE_ELEM, attr)
+        if rc < 0:
+            raise OSError(err, f'bpf update {m} failed: {os.strerror(err)}')
+
+    def delete(self, m, key):
+        self._check_sizes(m, key)
+        fd = self._fd(m)
+        kbuf = ctypes.create_string_buffer(bytes(key), len(key))
+        attr = _BpfAttr()
+        attr.a, attr.b = fd, 0
+        attr.c = ctypes.addressof(kbuf)
+        rc, err = self._bpf(_BPF_MAP_DELETE_ELEM, attr)
+        if rc < 0:
+            if err == errno.ENOENT:
+                return False
+            raise OSError(err, f'bpf delete {m} failed: {os.strerror(err)}')
         return True
 
 
@@ -227,7 +415,7 @@ class Ctx:
         else:
             state = Path(a.state_dir)
             state.mkdir(parents=True, exist_ok=True, mode=0o700)
-            self.backend = BpftoolBackend()
+            self.backend = BpfSyscallBackend()
         self.state = state
         self.receipts = Path(a.state_dir) / 'receipts'
 
@@ -320,6 +508,72 @@ def emit_receipt(ctx, receipt):
     return receipt
 
 
+SOPHIA_LEAF_SUFFIX = 'arda.slice/arda-sophia.slice/arda-sophia.service'
+
+
+def _live_cgroup_ids(root):
+    ids = set()
+    for dirpath, dirnames, _ in os.walk(root):
+        for d in [dirpath] + [os.path.join(dirpath, x) for x in dirnames]:
+            try:
+                ids.add(os.stat(d).st_ino)
+            except OSError:
+                pass
+    return ids
+
+
+def stale_sophia_candidates(ctx, cg, rel, receipt_cgs):
+    """Cgroup ids that may hold rows left by an earlier FAILED Sophia admit (e.g. the 07:05 run, whose in-cgroup
+    bpftool rollback was itself denied by the LSM). Sources: this dedicated Sophia leaf's own id (a previous
+    instance inode), plus ids recorded in Sophia admit receipts. Ring0 / forbidden ids are never candidates."""
+    cands = set(int(x) for x in receipt_cgs if x is not None)
+    if rel and rel.replace('/sys/fs/cgroup/', '').strip('/').endswith(SOPHIA_LEAF_SUFFIX) and hasattr(ctx.backend, 'keys'):
+        for m in ('foedus_enrolment', 'active_generation', 'measured_exec', 'foedus_projection'):
+            try:
+                keys = ctx.backend.keys(m)
+            except OSError:
+                continue
+            for k in keys:
+                cands.add(struct.unpack_from('<Q', k)[0])
+    cands.discard(cg)
+    return {c for c in cands if c not in R.FORBIDDEN_CGROUP_IDS and c > 1}
+
+
+def cleanup_stale_sophia(ctx, cg, rel, receipt_cgs=()):
+    """Delete FOEDUS/ARDA rows of DEAD Sophia cgroups only (id not present as any live cgroup inode).
+    Never touches ring0 (3303/3260), the current cgroup, or any live cgroup. Returns list of (map, cgroup)."""
+    if not hasattr(ctx.backend, 'keys'):
+        return []
+    live = _live_cgroup_ids(getattr(ctx.a, 'cgroup_root', None) or R.CGROUP_ROOT)
+    removed = []
+    for old in sorted(stale_sophia_candidates(ctx, cg, rel, receipt_cgs)):
+        if old in live:
+            continue
+        k8 = struct.pack('<Q', old)
+        # Only ids that carry a Sophia FOEDUS row (enrolment or projection) or were recorded by a Sophia receipt.
+        recorded = old in set(int(x) for x in receipt_cgs if x is not None)
+        has_foedus = ctx.backend.lookup('foedus_enrolment', k8) is not None
+        proj_keys = [k for k in ctx.backend.keys('foedus_projection') if struct.unpack_from('<Q', k)[0] == old]
+        meas_keys = [k for k in ctx.backend.keys('measured_exec') if struct.unpack_from('<Q', k)[0] == old]
+        # A failed admit can leave only measured/verity + active_generation rows (projection never written).
+        partial = bool(meas_keys) and ctx.backend.lookup('active_generation', k8) is not None
+        if not (recorded or has_foedus or proj_keys or partial):
+            continue
+        for m in ('foedus_enrolment',):
+            if ctx.backend.delete(m, k8):
+                removed.append((m, old))
+        for k in proj_keys:
+            if ctx.backend.delete('foedus_projection', k):
+                removed.append(('foedus_projection', old))
+        for m in ('measured_exec', 'verity_identity'):
+            for k in ctx.backend.keys(m):
+                if struct.unpack_from('<Q', k)[0] == old and ctx.backend.delete(m, k):
+                    removed.append((m, old))
+        if ctx.backend.delete('active_generation', k8):
+            removed.append(('active_generation', old))
+    return removed
+
+
 def cmd_admit(a, ctx):
     cg, rel = resolve_cgroup(a, ctx)
     gen = R.u64('generation', a.generation)
@@ -328,6 +582,14 @@ def cmd_admit(a, ctx):
     env, proj, prow = verified_projection(ctx, a.envelope, pub, cg, gen)
     arda = build_arda_rows(cg, gen, files)
     act = R.active_generation_row(cg, gen); enrol = R.enrolment_row(cg)
+    if not ctx.dry:
+        receipt_cgs = []
+        for rp in Path(ctx.receipts).glob('sophia-*.json') if Path(ctx.receipts).is_dir() else []:
+            with contextlib.suppress(Exception):
+                receipt_cgs.append(json.loads(rp.read_text()).get('cgroup_id'))
+        stale = cleanup_stale_sophia(ctx, cg, rel, receipt_cgs)
+        if stale:
+            print('ADMIT stale dead-cgroup Sophia rows removed:', ', '.join(f'{m}:{c}' for m, c in stale))
     cur = ctx.backend.lookup('active_generation', act.key)
     if cur is not None and cur != act.value:
         raise Refused(f'active_generation_already_set:{struct.unpack("<Q", cur)[0]} (use flip)')
@@ -335,21 +597,25 @@ def cmd_admit(a, ctx):
         raise Refused('already_enrolled (retire first, or project/flip)')
     print(f'{"DRY-RUN " if ctx.dry else ""}ADMIT Sophia cgroup={cg} path={rel} generation={gen} files={len(files)} '
           f'boottime_ns={ctx.boot}. Writes, in order:')
+    # Order: measured/verity -> projection (verify + write, openssl exec happens HERE, before enforcement arms)
+    # -> readback -> enrolment -> active_generation LAST. Enforcement for this cgroup arms at the first of
+    # {active_generation row, enrolment row without active_generation}; every map op uses the bpf(2) syscall
+    # (no execve), and nothing after cmd_admit returns may exec until systemd execs sophia-sentinel.
     written = []
     try:
         write_rows(ctx, arda, written)
-        if cur is None:
-            write_rows(ctx, [act], written)
         txn = project_row(ctx, env, pub)
         written.append(prow)
         if ctx.backend.lookup('foedus_projection', prow.key) != prow.value:
             raise Refused('projection_readback_mismatch')
         write_rows(ctx, [enrol], written)
+        if cur is None:
+            write_rows(ctx, [act], written)
     except BaseException:
         print('ADMIT FAILED: rolling back this run\'s rows (reverse order); cgroup NOT enrolled', file=sys.stderr)
         rollback(ctx, written)
         raise
-    rows = arda + ([act] if cur is None else []) + [prow, enrol]
+    rows = arda + [prow, enrol] + ([act] if cur is None else [])
     receipt = {'schema': RECEIPT_SCHEMA, 'action': 'admit', 'cgroup_id': cg, 'cgroup_path': rel, 'generation': gen,
                'principal_id': 1, 'exec_manifest_sha256': sha256_obj(manifest), 'decision_sha256': proj['decision_sha256'],
                'projection_sha256': proj['projection_sha256'], 'txid': txn['txid'], 'expires_at': proj['expires_at'],
