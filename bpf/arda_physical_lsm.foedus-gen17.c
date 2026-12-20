@@ -694,3 +694,6 @@ int BPF_PROG(
         return foedus_deny(cgroup_id, generation, FOEDUS_DENY_NO_READ);
     return ret;
 }
+
+
+char LICENSE[] SEC("license") = "GPL";

@@ -56,8 +56,30 @@ llvm-objdump-19 -d -r --no-show-raw-insn --section=lsm/bprm_check_security "$OBJ
 brelos=$(grep -oE 'R_BPF_64_64[[:space:]]+[A-Za-z0-9_]+' "$tmp/bp.dis" | awk '{print $2}' | sort -u | paste -sd,)
 wantb=$(printf '%s\n' arda_active_generation_map arda_deny_count arda_dig_work arda_harmony_map arda_last_deny_event_map arda_lockdown_map arda_measured_exec_map arda_policy_state_map arda_state_map arda_verity_identity_map foedus_deny_stats foedus_enrolment_map foedus_projection_map foedus_task_identity_map | sort | paste -sd,)
 [ "$brelos" = "$wantb" ] && ok "bprm bytecode map set == gen15 authority pin set (14 maps)" || bad "bprm map relocations: $brelos"
+# GEN17 rollout gate (Blocker A): the kernel refuses BPF LSM programs without a GPL-compatible license.
+license_check() {  # $1 = object, $2 = label
+  if ! readelf -SW "$1" 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="license") f=1} END {exit !f}'; then
+    bad "$2 has no 'license' section (kernel would refuse to load it)"; return
+  fi
+  local hex
+  hex=$(readelf -x license "$1" 2>/dev/null | awk '/0x00000000/ {printf "%s", $2}')
+  [ "$hex" = "47504c00" ] && ok "$2 license section = GPL" || bad "$2 license section is not GPL (hex=$hex)"
+}
+command -v readelf >/dev/null || bad "readelf missing"
+license_check "$OBJ" "gen17 object"
+grep -qx 'char LICENSE\[\] SEC("license") = "GPL";' $G17_SRC && ok "gen17 source declares GPL license" || bad "gen17 source lacks GPL license declaration"
+
+# GEN17 loader (Blocker B): builds cleanly; object/loader pairing is checked statically below.
+LOADER_SRC=loader/foedus_gen17_loader.c
+if [ -f "$LOADER_SRC" ]; then
+  cc -O2 -g -Wall -Wextra -Werror -o "$tmp/foedus_gen17_loader" "$LOADER_SRC" $(pkg-config --cflags --libs libbpf) && ok "foedus_gen17_loader compiles (-Wall -Wextra -Werror)" || bad "foedus_gen17_loader compile"
+  grep -q '^#define FILE_PROG "foedus_file_open_enforce"' "$LOADER_SRC" && ok "gen17 loader expects foedus_file_open_enforce" || bad "gen17 loader FILE_PROG"
+  grep -q 'PROTECTED_MAP "foedus_protected_inode_map"' "$LOADER_SRC" && grep -q 'gen17_pins' "$LOADER_SRC" && ok "gen17 loader pins foedus_protected_inode_map" || bad "gen17 loader does not pin protected map"
+  [ -x "$OUT/foedus_gen17_loader" ] && echo "HASH $(sha256sum "$OUT/foedus_gen17_loader" | cut -d' ' -f1)  $OUT/foedus_gen17_loader"
+fi
+
 sha256sum "$OBJ" | sed 's/^/HASH /'
 echo "STATIC_VERIFIER=NOT_RUN (kernel verifier requires a load; forbidden in this phase)"
-echo "DEPLOYMENT_NOTE=gen17 adds a map, so the authority pin-set check and boot payload must be updated before any load"
+echo "DEPLOYMENT_NOTE=gen17 adds a map: boot payload must use foedus_gen17_loader (pins 15 maps); arda_bpf_authority checks only the bprm program (14 maps, unchanged)"
 [ $fail -eq 0 ] && echo "GEN17_OFFLINE_CHECK=PASS" || echo "GEN17_OFFLINE_CHECK=FAIL"
 exit $fail
