@@ -1,0 +1,28 @@
+name: 000b325b25b7f98c028944fce7af54923fec5c20af9ff4e4c0e283a6c23fe9587558
+qualified name: 000bf0aeb65fbe36f2ce0b3f0e9cb4000fe38c077def4c651b0b54dc2bfccf584be3
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|adminwithpolicy|restricted|decrypt
+  raw: 0x300b2
+type:
+  value: rsa
+  raw: 0x1
+exponent: 65537
+bits: 2048
+scheme:
+  value: null
+  raw: 0x10
+scheme-halg:
+  value: (null)
+  raw: 0x0
+sym-alg:
+  value: aes
+  raw: 0x6
+sym-mode:
+  value: cfb
+  raw: 0x43
+sym-keybits: 128
+rsa: d414250a9d03896ff2b4c21d87f28c1ccb0594129872b0e53a64a1eb2e970dd4d5abd649edd92b06bba93223153dc363bf4f63b36d5b394caf9f3b2fe78d6e41abd6a6a39c629701492e75cc9a3305d387b5d91d7711cfbccf6d3e4beb085fe2ee81d9e90188565f88139c4557f66b92ffb12b10b410702e242e29386b71b4fa603860ff389b948c35b3a0de16c6a3a3d4e774158476fb217f6c9355f8a6b8ee39337ddf6d8198fc1733bc27c4df166140dff5756959508a2714d41893871d80163b5068e47bc57db66940e41236d2a9597571d7df479f1e5f18e977f988138c85ea3fd6c428ea66ccc9333cd98b4e91b528e1f125242fcc8fd33fad3175bc3d
+authorization policy: 837197674484b3f81a90cc8d46a5d724fd52d76e06520b64f2a1da1b331469aa

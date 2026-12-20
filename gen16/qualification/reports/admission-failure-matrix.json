@@ -1,0 +1,1145 @@
+{
+  "all_expectations_met": true,
+  "generated_at": "2026-12-20T04:28:46Z",
+  "hss_test_signatures": 18,
+  "policy": "admission: 3-of-4, acer required, min_distinct_domains=3, require_rekor=true, reject_veto=true",
+  "scenarios": [
+    {
+      "expected_outcome": "n/a",
+      "live_policy_sha256": "7d8c499bfe5889123efd7babeb385dd7f8c7c1b69c303a073a6e3b46dd3af618",
+      "note": "admission policy arda-gen16-quorum-admission-v1 canonical sha 7d8c499bfe5889123efd7babeb385dd7f8c7c1b69c303a073a6e3b46dd3af618; test policy re-keys every witness with ephemeral test keys (same schemes/domains/k/required flags), test policy sha be975b042efb37495e4a589fc2fa068feefab271b5c4eacc9b3400f197a63818",
+      "outcome": "n/a",
+      "pass": true,
+      "reasons": [],
+      "scenario": "policy_shape",
+      "test_policy_sha256": "be975b042efb37495e4a589fc2fa068feefab271b5c4eacc9b3400f197a63818"
+    },
+    {
+      "expected_outcome": "n/a",
+      "note": "Ed25519 (acer, github), SLH-DSA-SHA2-192s (hf, OpenSSL CLI) and HSS/LMS H10 (cf, native Cisco verifier) test signatures verify; a flipped signature byte is rejected for each scheme",
+      "outcome": "n/a",
+      "pass": true,
+      "reasons": [],
+      "scenario": "real_test_key_signatures"
+    },
+    {
+      "activation": {
+        "activation": "blocked",
+        "anchor_required": true,
+        "certificate_digest": "4279812a0edac6765bc480a3fc99e31c76443b796982dd8bdcd20c7156c7f6f9",
+        "reasons": [
+          "anchor_required"
+        ]
+      },
+      "activation_with_verified_anchor": {
+        "activation": "activate",
+        "anchor_required": true,
+        "certificate_digest": "4279812a0edac6765bc480a3fc99e31c76443b796982dd8bdcd20c7156c7f6f9",
+        "reasons": []
+      },
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "grader green; activation blocked until a verified Rekor anchor exists",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "happy_acer_hf_github"
+    },
+    {
+      "activation": {
+        "activation": "activate",
+        "anchor_required": true,
+        "certificate_digest": "ad82f792ebfa7b59273e6c0e666d3b94d7a888a5fec6ca636afd4dee4361b215",
+        "reasons": []
+      },
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "cf",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "edge-cloudflare",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "happy_acer_hf_cf"
+    },
+    {
+      "activation": {
+        "activation": "activate",
+        "anchor_required": true,
+        "certificate_digest": "4f34ef7d5a4fe42ccaedff8c144f4eb73207534abe38bee1e34d904e789e9263",
+        "reasons": []
+      },
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "cf",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "edge-cloudflare",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "happy_acer_hf_github_cf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "cf",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "edge-cloudflare"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [
+        "acer"
+      ],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "missing_required:acer:debian-1"
+      ],
+      "rejects": [],
+      "scenario": "missing_required_acer_hf_github_cf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "acer_plus_only_hf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "acer_plus_only_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "cf"
+      ],
+      "distinct_domains": [
+        "edge-cloudflare",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "acer_plus_only_cf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "CF absent; remaining 3 satisfy 3-of-4",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "cf_outage_acer_hf_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "cf_outage_acer_github_only"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "cf",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "edge-cloudflare"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [
+        "acer"
+      ],
+      "note": "fail-closed: admission waits for Acer, k is not lowered",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "missing_required:acer:debian-1"
+      ],
+      "rejects": [],
+      "scenario": "acer_down_hf_github_cf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [],
+      "distinct_domains": [],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [
+        "acer"
+      ],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 0 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "acer_down_no_votes"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "cf",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "edge-cloudflare"
+      ],
+      "equivocating": [],
+      "expected_outcome": "contested",
+      "invalid": [],
+      "missing_required": [
+        "acer"
+      ],
+      "note": "",
+      "outcome": "contested",
+      "pass": true,
+      "reasons": [
+        "reject_veto:acer:debian-1"
+      ],
+      "rejects": [
+        "acer"
+      ],
+      "scenario": "reject_veto_from_acer"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "cf",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "edge-cloudflare",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "contested",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "contested",
+      "pass": true,
+      "reasons": [
+        "reject_veto:hf:Byron230686.arda-pq-policy-witness"
+      ],
+      "rejects": [
+        "hf"
+      ],
+      "scenario": "reject_veto_from_hf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "cf",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "edge-cloudflare",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "contested",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "contested",
+      "pass": true,
+      "reasons": [
+        "reject_veto:github:Byron2306.arda-pq-witnesses.admission"
+      ],
+      "rejects": [
+        "github"
+      ],
+      "scenario": "reject_veto_from_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "contested",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "contested",
+      "pass": true,
+      "reasons": [
+        "reject_veto:cloudflare:arda-pq-release-witness"
+      ],
+      "rejects": [
+        "cf"
+      ],
+      "scenario": "reject_veto_from_cf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "cf",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "edge-cloudflare",
+        "lan-acer"
+      ],
+      "equivocating": [
+        "hf"
+      ],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "equivocating hf discarded; acer+github+cf still satisfy 3-of-4",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [
+        "equivocation:hf:Byron230686.arda-pq-policy-witness"
+      ],
+      "rejects": [],
+      "scenario": "equivocation_hf_conflicting_votes"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "lan-acer"
+      ],
+      "equivocating": [
+        "hf"
+      ],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3",
+        "equivocation:hf:Byron230686.arda-pq-policy-witness"
+      ],
+      "rejects": [],
+      "scenario": "equivocation_hf_leaves_only_two"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "cf",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "edge-cloudflare"
+      ],
+      "equivocating": [
+        "acer"
+      ],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [
+        "acer"
+      ],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "missing_required:acer:debian-1",
+        "equivocation:acer:debian-1"
+      ],
+      "rejects": [],
+      "scenario": "equivocation_acer_approve_and_reject"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "cf",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "edge-cloudflare",
+        "lan-acer"
+      ],
+      "equivocating": [
+        "hf"
+      ],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [
+        "equivocation:hf:Byron230686.arda-pq-policy-witness"
+      ],
+      "rejects": [],
+      "scenario": "equivocation_hf_across_gradings_replay_cache"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "vote_expired",
+          "witness": "github"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "stale_expired_github_vote"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "round_mismatch",
+          "witness": "github"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "wrong_round_id_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "round_mismatch",
+          "witness": "github"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "wrong_nonce_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [],
+      "distinct_domains": [],
+      "equivocating": [],
+      "expected_outcome": "invalid_request",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "invalid_request",
+      "pass": true,
+      "reasons": [
+        "round_nonce_reused"
+      ],
+      "rejects": [],
+      "scenario": "replayed_round_nonce_from_earlier_round"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "cf",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "edge-cloudflare"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "bad_signature",
+          "witness": "acer"
+        }
+      ],
+      "missing_required": [
+        "acer"
+      ],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "missing_required:acer:debian-1"
+      ],
+      "rejects": [],
+      "scenario": "bad_signature_acer"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "bad_signature",
+          "witness": "hf"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "bad_signature_hf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "bad_signature",
+          "witness": "github"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "bad_signature_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "bad_signature",
+          "witness": "cf"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "bad_signature_cf"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "key_id_mismatch",
+          "witness": "github"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "wrong_key_id_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "policy_mismatch",
+          "witness": "github"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "vote_policy_sha_mismatch_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [],
+      "distinct_domains": [],
+      "equivocating": [],
+      "expected_outcome": "invalid_request",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "invalid_request",
+      "pass": true,
+      "reasons": [
+        "request_policy_sha_mismatch"
+      ],
+      "rejects": [],
+      "scenario": "request_policy_sha_mismatch"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [
+        {
+          "reason": "policy_mismatch",
+          "witness": "github"
+        }
+      ],
+      "missing_required": [],
+      "note": "",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "routine_tier_vote_in_admission_round"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "test policy puts github in the hf failure domain; 3 approvals span 2 domains",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "too_few_domains"
+      ],
+      "rejects": [],
+      "scenario": "fewer_than_3_distinct_failure_domains"
+    },
+    {
+      "activation": {
+        "activation": "blocked",
+        "anchor_required": true,
+        "certificate_digest": "a8f8cae1da923e199e8849be37579fba9ecd81556969ef5d5fa417a4a5751d12",
+        "reasons": [
+          "anchor_required"
+        ]
+      },
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "grade_quorum reports anchor_required=true but still returns green; the activation gate blocks with anchor_required",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "missing_rekor_anchor"
+    },
+    {
+      "activation": {
+        "activation": "blocked",
+        "anchor_required": true,
+        "certificate_digest": "a8f8cae1da923e199e8849be37579fba9ecd81556969ef5d5fa417a4a5751d12",
+        "reasons": [
+          "anchor_certificate_mismatch"
+        ]
+      },
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "rekor_anchor_for_different_certificate"
+    },
+    {
+      "activation": {
+        "activation": "blocked",
+        "anchor_required": true,
+        "certificate_digest": "a8f8cae1da923e199e8849be37579fba9ecd81556969ef5d5fa417a4a5751d12",
+        "reasons": [
+          "anchor_unverified"
+        ]
+      },
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "rekor_anchor_not_cryptographically_verified"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "CF route returned HTTP 422 checks_failed unsigned=true leaf_spent=false, signer calls 0; no cf vote reaches the grader",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "cf_unsigned_refusal_acer_github_only"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "CF refusal is not a reject vote, so it does not veto; 3 other approvals suffice",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "cf_unsigned_refusal_acer_hf_github"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "CF route returned HTTP 429 leaf_budget reason=reserved_leaf leaf_spent=false, signer calls 0",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "cf_leaf_budget_refusal_reserved_leaf_acer_hf_only"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "CF route returned HTTP 429 leaf_budget reason=epoch_quota leaf_spent=false, signer calls 0",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "cf_leaf_budget_refusal_epoch_quota_acer_hf_only"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "insufficient",
+      "invalid": [],
+      "missing_required": [],
+      "note": "CF route returned HTTP 429 leaf_budget reason=emergency_reserve leaf_spent=false, signer calls 0",
+      "outcome": "insufficient",
+      "pass": true,
+      "reasons": [
+        "approvals 2 < k 3"
+      ],
+      "rejects": [],
+      "scenario": "cf_leaf_budget_refusal_emergency_reserve_acer_hf_only"
+    },
+    {
+      "activation": null,
+      "anchor_required": true,
+      "approvals": [
+        "acer",
+        "github",
+        "hf"
+      ],
+      "distinct_domains": [
+        "cloud-github",
+        "cloud-hf",
+        "lan-acer"
+      ],
+      "equivocating": [],
+      "expected_outcome": "green",
+      "invalid": [],
+      "missing_required": [],
+      "note": "budget refusal yields no cf vote; acer+hf+github still green",
+      "outcome": "green",
+      "pass": true,
+      "reasons": [],
+      "rejects": [],
+      "scenario": "cf_leaf_budget_refusal_acer_hf_github"
+    }
+  ],
+  "schema": "arda.gen16.admission_failure_matrix.v1",
+  "spend": {
+    "cloudflare_leaves": 0,
+    "rekor_entries": 0,
+    "workflow_dispatches": 0
+  }
+}

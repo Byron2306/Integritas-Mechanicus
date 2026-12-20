@@ -1,0 +1,196 @@
+{
+  "protocol": "ARDA_CORONATION_v1",
+  "mirror_id": "ARDA-CORONATION-8F6347C53C8D6A78",
+  "timestamp": "2026-12-20T04:15:44Z",
+  "boot_state": "LAWFUL_FULL",
+  "boot_measurement": {
+    "source": "linux_host_measurement_v1",
+    "secure_boot": {
+      "available": true,
+      "enabled": true,
+      "source": "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    },
+    "setup_mode": {
+      "available": true,
+      "enabled": false,
+      "source": "/sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    },
+    "lockdown": {
+      "available": true,
+      "value": "none [integrity] confidentiality",
+      "source": "/sys/kernel/security/lockdown"
+    },
+    "active_lsms": {
+      "available": true,
+      "value": "lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm",
+      "source": "/sys/kernel/security/lsm"
+    },
+    "kernel_cmdline": {
+      "available": true,
+      "value": "BOOT_IMAGE=/boot/vmlinuz-6.12.111-valinor root=UUID=91eaf260-6403-4c6a-99f7-48b1f0cb1439 ro quiet",
+      "source": "/proc/cmdline"
+    },
+    "kernel_release": {
+      "available": true,
+      "value": "6.12.111-valinor",
+      "source": "/proc/sys/kernel/osrelease"
+    },
+    "pcrs": {
+      "0": "a1686da80a7d5df0d21fc98f7133241ed6b1c37ecd870bc901f0e3a91783effd",
+      "1": "218d0a95a020670107b4d49bd2605e572c246b328d10e7747e3d08649f5a2c18",
+      "2": "40dd39b38cdcfde6e33606080df44e9054e322c83364f4c1c6f9002a663d13ae",
+      "3": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+      "4": "57e9c414dd1ee70e21adbbd6825c3c79a0ffc5db899dcfee36e7c95b76cedf98",
+      "5": "11b0d3bb446f3ba71de54cb6112410adc53c81cab3ca862480f80caa57fc98f5",
+      "6": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+      "7": "c7ef23e209ab01a137b44fef055cb3f4fc5bb7e1773d5351f6e2f81b23536e76",
+      "8": "6290ed3745c6e19d6ec7f45e6e2f0194f0d0d3d7149369a76538ca6043a901b9",
+      "9": "d222c07a1fea05d7c542ae16357072abc6b6a29a38787b9a3b1bcc8d20a28438",
+      "11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+      "14": "3d5c1cc2d2904b0188da12088108f04bde7f318a0ec77b8aaceac2d35c0a9cfd"
+    },
+    "classification": "LAWFUL_FULL"
+  },
+  "principal": {
+    "type": "SOVEREIGN_SUBSTRATE",
+    "assent": "I attest that this evidence was produced by direct hardware interaction",
+    "machine_id": "178ba1a42a5c4e7aa0dce5fe6030b8ea"
+  },
+  "tpm_pcr_quote": {
+    "nonce": "2a8b1a931497a42f895572fb8c285c43",
+    "nonce_source": "verifier_supplied",
+    "pcr_selection": "sha256:0,1,2,3,4,5,6,7,8,9,11,14",
+    "pcr_values": {
+      "0": "a1686da80a7d5df0d21fc98f7133241ed6b1c37ecd870bc901f0e3a91783effd",
+      "1": "218d0a95a020670107b4d49bd2605e572c246b328d10e7747e3d08649f5a2c18",
+      "2": "40dd39b38cdcfde6e33606080df44e9054e322c83364f4c1c6f9002a663d13ae",
+      "3": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+      "4": "57e9c414dd1ee70e21adbbd6825c3c79a0ffc5db899dcfee36e7c95b76cedf98",
+      "5": "11b0d3bb446f3ba71de54cb6112410adc53c81cab3ca862480f80caa57fc98f5",
+      "6": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+      "7": "c7ef23e209ab01a137b44fef055cb3f4fc5bb7e1773d5351f6e2f81b23536e76",
+      "8": "6290ed3745c6e19d6ec7f45e6e2f0194f0d0d3d7149369a76538ca6043a901b9",
+      "9": "d222c07a1fea05d7c542ae16357072abc6b6a29a38787b9a3b1bcc8d20a28438",
+      "11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+      "14": "3d5c1cc2d2904b0188da12088108f04bde7f318a0ec77b8aaceac2d35c0a9cfd"
+    },
+    "quote_blob_b64": "/1RDR4AYACIAC9gwMh+ABiNj2/bYNxOj73jQnt3zx0rK8uld7+VwRLQlABAqixqTFJekL4lVcvuMKFxDAAAAAW1ONB8AAAB+AAAAAAEABgAEAAEBfwAAAAEACwP/SwAAIAFwsPqHkDmBYj8pVTRtOVsqHy23erHfS8tumsqF8WEi",
+    "signature_blob_b64": "ABQACwEADgQSYzQcFvvvmHOsI9hf7xS5cH4Was7zaLMdsSzdbdS+LucLP/8WnC4K48Az8hY96F0tdlkXpV4SA1rtcnctkC+MhunLTgehCoz6lc9aiGwi4hTu5WDZQEpbctVPCwUepxqFQ0cMlkWKD8H3KetZqvMnz/BzsLDKyt6t3YyIwGXPhHz8Lh82S+lgRIUHFk7c26scQqPVSZn3RMsxaXPe8PWWS88PjaDkqEhRpXokHR5+hTpvWbLyBARJD3Lhs/NkGqzPTa0CTdKYQhOgn4y2os1sjysM51+X2VflMFl77Dfr4NkqQtHUUk9c9lDG9E+UquYcKrjc02PciwpWVGCKxw==",
+    "pcr_blob_b64": "AQAAAAsAA/9LAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAgAAAAgAKFobagKfV3w0h/Jj3EzJB7WscN+zYcLyQHw46kXg+/9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgACGNCpWgIGcBB7TUm9JgXlcsJGsyjRDndH49CGSfWiwYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAEDdObOM3P3m4zYGCA30TpBU4yLIM2T0wcb5ACpmPROuAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAD1FjP5VzAPqH0Q/FWK+7I31HHXhSp/PmnI0oT8ZjnlpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAFfpxBTdHucOIa271oJcPHmg/8XbiZ3P7jbnyVt2zt+YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgABGw07tEbzunHeVMthEkEK3FPIHKs8qGJID4DKpX/Jj1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAD1FjP5VzAPqH0Q/FWK+7I31HHXhSp/PmnI0oT8ZjnlpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAMfvI+IJqwGhN7RP7wVcs/T8W7fhdz1TUfbi+BsjU252AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAIABikO03RcbhnW7H9F5uLwGU8NDT1xSTaadlOMpgQ6kBuQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIADSIsB6H+oF18VCrhY1cHKrxraimjh4e5o7G8yNIKKEOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAB8SRm26JUYmGQP1+xG+ycm++7T0O8LNBpMuGA/4/FYYwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAA9XBzC0pBLAYjaEgiBCPBL3n8xig7He4qs6sLTXAqc/QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "ak_public_b64": "ARgAAQALAAUAcgAAABAAFAALCAAAAAAAAQCpzz0SsrsHYXpdPoXmgkgUvPIbyeAUmR+VH2JdjIBUbEiGjbowMl/EQ+whlV18HL3yfZ0PGsKhjwQgfE2Y8cCN6ZC+r88d73f7ENlDrxPkP0Fq2u8Z71GaxTaIErl1YnEDfLYGImREiLqTOoypey+7yufMQbNgQcQuDwiHyz6lPZH1HjqUXjmajk7ccHZfrSiAlH1ZlW0nKR2d/5s8ddkwzd92HaA/Euw8DiypG9HA197a7wh5aEfX0UzBCfAwKhGecgcAshzhU/DCfcQh7Qoc1X7SgIR+bj1RmqWX5vLLhUo+revzCwte3fX2clQGWT/Wuda2euPnFJGxUIm95RTN",
+    "ek_public_b64": "AToAAQALAAMAsgAgg3GXZ0SEs/gakMyNRqXXJP1S124GUgtk8qHaGzMUaaoABgCAAEMAEAgAAAAAAAEA1BQlCp0DiW/ytMIdh/KMHMsFlBKYcrDlOmSh6y6XDdTVq9ZJ7dkrBrupMiMVPcNjv09js21bOUyvnzsv541uQavWpqOcYpcBSS51zJozBdOHtdkddxHPvM9tPkvrCF/i7oHZ6QGIVl+IE5xFV/Zrkv+xKxC0EHAuJC4pOGtxtPpgOGD/OJuUjDWzoN4WxqOj1Od0FYR2+yF/bJNV+Ka47jkzfd9tgZj8FzO8J8TfFmFA3/V1aVlQiicU1BiThx2AFjtQaOR7xX22aUDkEjbSqVl1cdffR58eXxjpd/mIE4yF6j/WxCjqZszJMzzZi06RtSjh8SUkL8yP0z+tMXW8PQ==",
+    "silicon_signed": true,
+    "boot_id": "c936fe08-7699-44ab-958e-26989d7c0979",
+    "ak_public_tpm2b_b64": "ARgAAQALAAUAcgAAABAAFAALCAAAAAAAAQCpzz0SsrsHYXpdPoXmgkgUvPIbyeAUmR+VH2JdjIBUbEiGjbowMl/EQ+whlV18HL3yfZ0PGsKhjwQgfE2Y8cCN6ZC+r88d73f7ENlDrxPkP0Fq2u8Z71GaxTaIErl1YnEDfLYGImREiLqTOoypey+7yufMQbNgQcQuDwiHyz6lPZH1HjqUXjmajk7ccHZfrSiAlH1ZlW0nKR2d/5s8ddkwzd92HaA/Euw8DiypG9HA197a7wh5aEfX0UzBCfAwKhGecgcAshzhU/DCfcQh7Qoc1X7SgIR+bj1RmqWX5vLLhUo+revzCwte3fX2clQGWT/Wuda2euPnFJGxUIm95RTN",
+    "ak_name": "000b3fa97bde07cc552f562d0e683ecaadcb0ceb0f4579f9d657184b7f0e43741397"
+  },
+  "tpm_identity": {
+    "manufacturer": "Microsoft (MSFT)",
+    "identity_chain_mode": "ek-certificate+createak",
+    "endorsement_primary": {
+      "public_sha256": "784f3afc11fd28e79f0a7f0c381b26f8501d399790793ce3cc8c6e193036dcc2",
+      "public_pem_b64": "AToAAQALAAMAsgAgg3GXZ0SEs/gakMyNRqXXJP1S124GUgtk8qHaGzMUaaoABgCAAEMAEAgAAAAAAAEA1BQlCp0DiW/ytMIdh/KMHMsFlBKYcrDlOmSh6y6XDdTVq9ZJ7dkrBrupMiMVPcNjv09js21bOUyvnzsv541uQavWpqOcYpcBSS51zJozBdOHtdkddxHPvM9tPkvrCF/i7oHZ6QGIVl+IE5xFV/Zrkv+xKxC0EHAuJC4pOGtxtPpgOGD/OJuUjDWzoN4WxqOj1Od0FYR2+yF/bJNV+Ka47jkzfd9tgZj8FzO8J8TfFmFA3/V1aVlQiicU1BiThx2AFjtQaOR7xX22aUDkEjbSqVl1cdffR58eXxjpd/mIE4yF6j/WxCjqZszJMzzZi06RtSjh8SUkL8yP0z+tMXW8PQ=="
+    },
+    "attestation_key": {
+      "public_sha256": "84e8e5257df11bbedeb4db9c333b938836a15819d458b997798dde2503139694",
+      "public_pem_b64": "ARgAAQALAAUAcgAAABAAFAALCAAAAAAAAQCpzz0SsrsHYXpdPoXmgkgUvPIbyeAUmR+VH2JdjIBUbEiGjbowMl/EQ+whlV18HL3yfZ0PGsKhjwQgfE2Y8cCN6ZC+r88d73f7ENlDrxPkP0Fq2u8Z71GaxTaIErl1YnEDfLYGImREiLqTOoypey+7yufMQbNgQcQuDwiHyz6lPZH1HjqUXjmajk7ccHZfrSiAlH1ZlW0nKR2d/5s8ddkwzd92HaA/Euw8DiypG9HA197a7wh5aEfX0UzBCfAwKhGecgcAshzhU/DCfcQh7Qoc1X7SgIR+bj1RmqWX5vLLhUo+revzCwte3fX2clQGWT/Wuda2euPnFJGxUIm95RTN"
+    },
+    "ek_certificate_present": true,
+    "ek_certificate": {
+      "present": true,
+      "source": "microsoft_pluton_tpm_nv",
+      "nv_index": "0x01c00002",
+      "manufacturer": "Microsoft (MSFT)",
+      "certificate_sha256": "9399b51e3fc78f071e1d1510297dbd0ad33288f6c8a409c796901e77b034c254",
+      "tpm_ek_spki_sha256": "ea32377295f9867a4562d9c3972fd260669e40f86c64c822aa18dbd28f5a593c",
+      "certificate_spki_sha256": "ea32377295f9867a4562d9c3972fd260669e40f86c64c822aa18dbd28f5a593c",
+      "spki_match": true,
+      "chain_verified": true
+    },
+    "ak_certified_by_ek": true,
+    "trust_note": "manufacturer-rooted identity available"
+  },
+  "software_state_binding": {
+    "available": true,
+    "bound": true,
+    "generation_db": "/var/lib/arda/projection/arda_measured_generation.sqlite3",
+    "pcr_index": 11,
+    "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+    "generation": 16,
+    "node_id": "debian",
+    "manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+    "policy_generation": "ARDA-POLICY-V1@1.1.0",
+    "policy_generation_digest": "c1bc17bf833fc0be6db8f494adda41701189b2741be5b975485009a5a1d48fbb",
+    "components": [
+      {
+        "label": "manifest_digest",
+        "pcr_index": 11,
+        "algorithm": "sha256",
+        "digest": "bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe"
+      },
+      {
+        "label": "policy_generation",
+        "pcr_index": 11,
+        "algorithm": "sha256",
+        "digest": "c1bc17bf833fc0be6db8f494adda41701189b2741be5b975485009a5a1d48fbb"
+      }
+    ],
+    "timestamp": "2026-12-20T04:15:44Z",
+    "boot_id": "c936fe08-7699-44ab-958e-26989d7c0979",
+    "pcr_before": {
+      "11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863"
+    },
+    "pcr_after": {
+      "11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863"
+    },
+    "operations": [],
+    "binding_reused": true,
+    "binding_state_path": "/var/lib/arda/attestation/state/pcr11_binding_state.json"
+  },
+  "ebpf_enforcement": {
+    "compiled": false,
+    "enforcement_result": "NOT_CAPTURED",
+    "lsm_active": "lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm"
+  },
+  "quote_verification": {
+    "ok": true,
+    "timestamp": "2026-12-20T04:15:44Z",
+    "tool": "/usr/bin/tpm2_checkquote",
+    "returncode": 0,
+    "stdout": "pcrs:\n  sha256:\n    0 : 0xA1686DA80A7D5DF0D21FC98F7133241ED6B1C37ECD870BC901F0E3A91783EFFD\n    1 : 0x218D0A95A020670107B4D49BD2605E572C246B328D10E7747E3D08649F5A2C18\n    2 : 0x40DD39B38CDCFDE6E33606080DF44E9054E322C83364F4C1C6F9002A663D13AE\n    3 : 0x3D458CFE55CC03EA1F443F1562BEEC8DF51C75E14A9FCF9A7234A13F198E7969\n    4 : 0x57E9C414DD1EE70E21ADBBD6825C3C79A0FFC5DB899DCFEE36E7C95B76CEDF98\n    5 : 0x11B0D3BB446F3BA71DE54CB6112410ADC53C81CAB3CA862480F80CAA57FC98F5\n    6 : 0x3D458CFE55CC03EA1F443F1562BEEC8DF51C75E14A9FCF9A7234A13F198E7969\n    7 : 0xC7EF23E209AB01A137B44FEF055CB3F4FC5BB7E1773D5351F6E2F81B23536E76\n    8 : 0x6290ED3745C6E19D6EC7F45E6E2F0194F0D0D3D7149369A76538CA6043A901B9\n    9 : 0xD222C07A1FEA05D7C542AE16357072ABC6B6A29A38787B9A3B1BCC8D20A28438\n    11: 0x7C4919B6E8951898640FD7EC46FB2726FBEED3D0EF0B341A4CB8603FE3F15863\n    14: 0x3D5C1CC2D2904B0188DA12088108F04BDE7F318A0EC77B8AACEAC2D35C0A9CFD\nsig: 0e041263341c16fbef9873ac23d85fef14b9707e166acef368b31db12cdd6dd4be2ee70b3fff169c2e0ae3c033f2163de85d2d765917a55e12035aed72772d902f8c86e9cb4e07a10a8cfa95cf5a886c22e214eee560d9404a5b72d54f0b051ea71a8543470c96458a0fc1f729eb59aaf327cff073b0b0cacadeaddd8c88c065cf847cfc2e1f364be960448507164edcdbab1c42a3d54999f744cb316973def0f5964bcf0f8da0e4a84851a57a241d1e7e853a6f59b2f20404490f72e1b3f3641aaccf4dad024dd2984213a09f8cb6a2cd6c8f2b0ce75f97d957e530597bec37ebe0d92a42d1d4524f5cf650c6f44f94aae61c2ab8dcd363dc8b0a5654608ac7",
+    "stderr": ""
+  },
+  "file_hashes": {
+    "01_tpm_handles_persistent.txt": "5e9e6f18e4ae7a8e9bbdae18e0cb5c4061650fb123047cc1d67f7c0878bd2ad8",
+    "01_tpm_properties.json": "43e3a99ffab8c5f10017c6c5121eb2f2b96241091ae7c9c00eff4125e597faa4",
+    "01_tpm_properties.txt": "9ff3f3b9cef3ecf5725627385be42b01731f0e8e27827ecc1df569573c4710aa",
+    "02_pcr11_after.txt": "1cee7bf6a7131a7e5c80c4de0e2b6b1f12e5304a344f63f73ec111173ef33b63",
+    "02_pcr11_before.txt": "1cee7bf6a7131a7e5c80c4de0e2b6b1f12e5304a344f63f73ec111173ef33b63",
+    "02_pcr11_extend_manifest_digest.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "02_pcr11_extend_policy_generation.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "02_pcr_raw.txt": "bc8199bee4bf5ab3c9dfab84584ebc4c6e1c27bb55c428408ee771e15df1da49",
+    "02_pcr_values.json": "f24ee6c01e1b6677f3778513436bf3606d475e111518107886744bf224264fb8",
+    "02_software_state_binding.json": "33af9dc3e7a5c1a0f2d9b961185ed75393c50100ed800fda32243db44ef22d68",
+    "03_ak_creation_attest.err": "ba6c11f1fd351f01158a87b910946017e317606880fa559889fd6a6436845261",
+    "03_ak_public.pem": "84e8e5257df11bbedeb4db9c333b938836a15819d458b997798dde2503139694",
+    "03_ak_public.txt": "724d740b857aba6bf2ea6402be119199544037dd2f1a17ebae1200d278e7813e",
+    "03_ek_cert_0x01c00002.bin": "9399b51e3fc78f071e1d1510297dbd0ad33288f6c8a409c796901e77b034c254",
+    "03_ek_nvreadpublic_0x01c00002.txt": "55a70f3df2437e9377d029d863d2f48493e77e88f249c3d8c020a1c592a051e7",
+    "03_ek_public.pem": "784f3afc11fd28e79f0a7f0c381b26f8501d399790793ce3cc8c6e193036dcc2",
+    "03_ek_public.txt": "446c30a86a69791021fbf3cb551cf1814f1b35cb162b54bd9b81ee28b3f3c19f",
+    "03_pluton_device_ekica.der": "fd919258424f782c02e2e990a9ed4d4f1fb300210da6f6e926bbd4471719551e",
+    "03_pluton_device_ekica.pem": "b33508e5f7de2f873e12c6a60a2a83a1f55de4427fcf8a2960a6ea2c5e50f546",
+    "03_pluton_ek_public.pem": "85399dc34845b3ca5e3717fe70fa292124a6e50d1de2ed7a8f1951ff92a57e2b",
+    "03_pluton_intermediates.pem": "5899ef89bd899ac0fab6ba999330cf6cbaf782e86cbb7075c2ed033ec4756fcf",
+    "03_tpm_identity.json": "bcaeeccdb638232542044233e63e3b9b5b188a1338beabb281c0aec51692a680",
+    "04_quote.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "04_quote_metadata.json": "ebdc65981bb6282fd88a01e699b7c603506597ba45810fcb0f2041743a569957",
+    "04_quote_nonce.txt": "26039fa749c2cb9caedc002d2511472448918dc0a9af6f7a83c4c3dd95537d0b",
+    "04_tpm_quote.bin": "e1402b77cec5099e27e5b3e85fed5fd91dfc332dbd6726ce803db2de698ca23b",
+    "04_tpm_quote_pcrs.bin": "4f5b7ba8d9f8ef2e33d237cf907ce2c382b106e7aef578f3b8b4ae037cafe52e",
+    "04_tpm_quote_sig.bin": "bf635b999da860b8a9f0edaf58aeb66cbc4d42ae7647e5f67fa18648fe7d3f02",
+    "08_quote_verification.json": "f8d8418839eb337f0e3dc999a8fe62e16f73a0166ffe01979fcec05b304b25a4",
+    "09_attestation_envelope.json": "8bf8553a4e5c1c679ab2bb384823f3966c194c24bf5e27ae9ebb22545cb56616"
+  },
+  "chain_hash": "8f6347c53c8d6a785ea0706ca247e462ef9c2c09b12566d5ccfe910a96ef9d12"
+}

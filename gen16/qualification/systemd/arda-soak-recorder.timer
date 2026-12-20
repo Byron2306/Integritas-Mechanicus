@@ -1,0 +1,12 @@
+[Unit]
+Description=Record ARDA gen16 soak history every 10 minutes, 2 minutes after arda-quorum-routine.timer
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+AccuracySec=15s
+Persistent=false
+Unit=arda-soak-recorder.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,27 @@
+name: 000b3fa97bde07cc552f562d0e683ecaadcb0ceb0f4579f9d657184b7f0e43741397
+qualified name: 000bd830321f80062363dbf6d83713a3ef78d09eddf3c74acaf2e95defe57044b425
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|sign
+  raw: 0x50072
+type:
+  value: rsa
+  raw: 0x1
+exponent: 65537
+bits: 2048
+scheme:
+  value: rsassa
+  raw: 0x14
+scheme-halg:
+  value: sha256
+  raw: 0xb
+sym-alg:
+  value: null
+  raw: 0x10
+sym-mode:
+  value: (null)
+  raw: 0x0
+sym-keybits: 0
+rsa: a9cf3d12b2bb07617a5d3e85e6824814bcf21bc9e014991f951f625d8c80546c48868dba30325fc443ec21955d7c1cbdf27d9d0f1ac2a18f04207c4d98f1c08de990beafcf1def77fb10d943af13e43f416adaef19ef519ac5368812b9756271037cb60622644488ba933a8ca97b2fbbcae7cc41b36041c42e0f0887cb3ea53d91f51e3a945e399a8e4edc70765fad2880947d59956d27291d9dff9b3c75d930cddf761da03f12ec3c0e2ca91bd1c0d7dedaef08796847d7d14cc109f0302a119e720700b21ce153f0c27dc421ed0a1cd57ed280847e6e3d519aa597e6f2cb854a3eadebf30b0b5eddf5f6725406593fd6b9d6b67ae3e71491b15089bde514cd
