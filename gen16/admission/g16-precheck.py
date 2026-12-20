@@ -7,8 +7,8 @@ Checks all 3 gen15 attempt lessons + fs-verity across all 137 entries + CF next_
   (c) Exactly ONE *.json in /var/lib/arda/projection with manifest_id, and canonical(file) == canonical(request.manifest)
   (d) All 137 manifest paths exist on disk with matching SHA-256 AND live FS_IOC_MEASURE_VERITY digest
   (e) Ledger row state=='staged', generation==16, monotonic guard < 16
-  (f) Approval dir /etc/arda/gen16-admission pins (request, context, enrollment 607934f2...)
-  (g) Optional --cf-status-json verifying CF HSS next_leaf == 11 before any spend
+  (f) Approval dir /etc/arda/gen16-admission pins (request, context, enrollment 607934f2..., 8-field PLAN_FIELDS)
+  (g) Optional --cf-status-json verifying CF HSS next_leaf == 11 (supports both top-level and nested key.next_leaf)
 """
 from __future__ import annotations
 
@@ -30,11 +30,27 @@ MANIFEST_FIELDS = (
     "audience", "attestation_result_id", "attestation_evidence_digest",
     "issued_at", "expires_at", "entries",
 )
+PLAN_FIELDS = frozenset({
+    "action", "scope_id", "scope_path", "generation", "prior_generation",
+    "node_id", "manifest_id", "manifest_digest",
+})
+RING = "/sys/fs/cgroup/system.slice/arda-ring0.service"
 EXPECTED_CF_LEAF = 11
 EXPECTED_ENROLLMENT_SHA = "607934f23fc0e031bfe4dffff9b4a0c6ad209164e1f16631d7604e9e8c31db84"
+EXPECTED_DEPLOYMENT_SHA = "22403d6a4dd3e812672dda4f4d4f132d9548bcdad2825e79ce87da3a68b4264a"
 
 canon = lambda o: json.dumps(o, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
 sha = lambda b: hashlib.sha256(b).hexdigest()
+
+
+def extract_cf_next_leaf(cf: dict):
+    """Support both top-level next_leaf and nested key.next_leaf (live /v1/enrollment-status shape)."""
+    if "next_leaf" in cf and cf["next_leaf"] is not None:
+        return cf["next_leaf"]
+    key = cf.get("key")
+    if isinstance(key, dict):
+        return key.get("next_leaf")
+    return None
 
 
 def run_precheck(
@@ -73,7 +89,7 @@ def run_precheck(
 
     print(f"== g16 precheck @ {time.strftime('%F %T %Z')}  uid={os.geteuid()}")
 
-    # 1. Request + context pins
+    # 1. Request + context pins (aligned with arda.campaign_d.staging_request.v1 + 8-field PLAN_FIELDS)
     try:
         raw_req = (approval_dir / "reviewed-request.json").read_bytes()
         raw_ctx = (approval_dir / "approved-context.json").read_bytes()
@@ -85,7 +101,18 @@ def run_precheck(
         mid = plan["manifest_id"]
         rep(sha(raw_ctx) == pin_ctx, "approved-context.json sha == approved-context.sha256", pin_ctx[:12])
         rep(sha(raw_req) == ctx["request_sha256"], "reviewed-request.json sha == context.request_sha256", ctx["request_sha256"][:12])
-        rep(plan.get("target_generation") == 16 and plan.get("prior_generation") == 15, "plan target=16 prior=15")
+        rep(req.get("schema") == "arda.campaign_d.staging_request.v1", "request schema == arda.campaign_d.staging_request.v1", str(req.get("schema")))
+        rep(frozenset(plan.keys()) == PLAN_FIELDS, "activation_plan matches exact 8-field PLAN_FIELDS", str(sorted(plan.keys())))
+        rep(
+            plan.get("action") == "activate"
+            and plan.get("generation") == 16
+            and plan.get("prior_generation") == 15
+            and plan.get("scope_path") == RING
+            and plan.get("node_id") == "debian",
+            "plan action=activate gen=16 prior=15 scope=ring0 node=debian",
+        )
+        rep(ctx.get("schema") == "arda.gen16.admission_context.v1", "context schema == arda.gen16.admission_context.v1", str(ctx.get("schema")))
+        rep(ctx.get("current_boot_deployment_sha256") == EXPECTED_DEPLOYMENT_SHA, "context current_boot_deployment_sha256 == gen15 boot (22403d6a...)")
         enr_raw = (approval_dir / "enrollment.json").read_bytes()
         enr_ok = sha(enr_raw) == ctx["enrollment_sha256"] or sha(enr_raw + b"\n") == ctx["enrollment_sha256"]
         rep(enr_ok, "enrollment.json sha == context.enrollment_sha256", ctx["enrollment_sha256"][:12])
@@ -174,11 +201,11 @@ def run_precheck(
             bad.append((p, f"{exc.strerror or exc}"))
     rep(not bad, f"[lesson-d] all {len(entries)} manifest paths present, sha256 + fs-verity match", str(bad[:5]) if bad else "")
 
-    # 6. Optional CF Worker next_leaf == 11 gate
+    # 6. Optional CF Worker next_leaf == 11 gate (supports both top-level and key.next_leaf)
     if cf_status_json is not None:
         try:
             cf = json.loads(cf_status_json.read_text())
-            nl = cf.get("next_leaf")
+            nl = extract_cf_next_leaf(cf)
             rep(nl == EXPECTED_CF_LEAF, f"CF HSS next_leaf == {EXPECTED_CF_LEAF}", f"next_leaf={nl}")
         except Exception as e:
             rep(False, "CF status json check", f"{type(e).__name__}: {e}")

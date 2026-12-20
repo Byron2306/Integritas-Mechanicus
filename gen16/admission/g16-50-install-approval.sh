@@ -76,10 +76,18 @@ case "$MODE" in
     chmod 644 "$D/approved-context.sha256.new"
     mv -f "$D/approved-context.sha256.new" "$D/approved-context.sha256"
     inst "$OUT/enrollment.json"           enrollment.json       "$ENR_SHA" 600
-    for f in openssl.sha256 r13-ak-public.pem r13-verifier-public.pem rekor-policy.json sigstore-trust.json approved-pcrs.json; do
+    for f in openssl.sha256 r13-ak-public.pem r13-verifier-public.pem rekor-policy.json sigstore-trust.json; do
       install -m 644 -o root -g root "$S/$f" "$D/$f"
       echo "copied $D/$f  $(sha256sum "$D/$f" | awk '{print $1}')"
     done
+    PCRS_SRC="${G16_APPROVED_PCRS:-$OPHOME/arda-gen15-prep/out/pcr11-rebaseline-gen15-20261214T214604/approved-pcrs.json}"
+    if [[ -f "$PCRS_SRC" ]]; then
+      install -m 644 -o root -g root "$PCRS_SRC" "$D/approved-pcrs.json"
+      echo "installed $D/approved-pcrs.json  $(sha256sum "$D/approved-pcrs.json" | awk '{print $1}')  (from $PCRS_SRC)"
+    else
+      install -m 644 -o root -g root "$S/approved-pcrs.json" "$D/approved-pcrs.json"
+      echo "copied $D/approved-pcrs.json  $(sha256sum "$D/approved-pcrs.json" | awk '{print $1}')  (fallback from $S)"
+    fi
     install -d -m 700 -o root -g root "$D/evidence"
     if [[ -e "$RD" ]]; then
       cp -a "$RD" "$LOGDIR/snapshots/gen16-admission.var.pre"

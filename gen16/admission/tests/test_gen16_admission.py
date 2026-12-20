@@ -31,6 +31,8 @@ g16_40 = _load(ADM_DIR / "g16-40-make-request.py", "g16_40")
 g16_41 = _load(ADM_DIR / "g16-41-make-context.py", "g16_41")
 g16_04 = _load(ADM_DIR / "g16-04-pcr11-forecast.py", "g16_04")
 g16_pre = _load(ADM_DIR / "g16-precheck.py", "g16_pre")
+g16_64 = _load(ADM_DIR / "g16-64-hf-deploy.py", "g16_64")
+mk_cf = _load(ADM_DIR / "make_cf_gen16.py", "mk_cf")
 mk_tpl = _load(DEP_DIR / "make_gen16_boot_template.py", "mk_tpl")
 
 
@@ -63,6 +65,8 @@ def _make_fixture(tmp: Path):
         "expires_at": "2026-12-27T01:00:00+00:00",
         "cgroup_id": "/system.slice/arda-ring0.service",
         "cgroup_kernel_id": 3260,
+        "mount_namespace_inode": 4026531841,
+        "pid_namespace_inode": 4026531836,
         "entries": entries,
     }
     req_raw, plan = g16_40.seal_request(manifest, boot="50e1b035-fd3e-4bc9-bddc-aafbd3495525", scope=3260, now=1797724800)
@@ -74,8 +78,6 @@ def _make_fixture(tmp: Path):
     approval = tmp / "etc_approval"
     approval.mkdir(mode=0o755)
     (approval / "reviewed-request.json").write_bytes(req_raw)
-    ctx_raw, ctx_pin, _ = g16_41.build_context(req_raw, pem, rekor, enrollment_sha256=C.EPOCH2_ENROLLMENT_SHA256)
-    # Match enrollment file bytes to EPOCH2_ENROLLMENT_SHA256? In test we override EXPECTED_ENROLLMENT_SHA cleanly:
     ctx_raw, ctx_pin, _ = g16_41.build_context(req_raw, pem, rekor, enrollment_sha256=enr_sha)
     (approval / "approved-context.json").write_bytes(ctx_raw)
     (approval / "approved-context.sha256").write_text(ctx_pin + "\n")
@@ -85,7 +87,6 @@ def _make_fixture(tmp: Path):
     proj.mkdir(mode=0o755)
     (proj / f"{mid}.json").write_bytes(C.canonical(manifest))
 
-    # Ledger sqlite
     db = proj / "arda_measured_generation.sqlite3"
     conn = sqlite3.connect(db)
     conn.execute("create table arda_measured_staging (manifest_id text, node_id text, generation int, cgroup_id text, manifest_digest text, state text, payload_json text)")
@@ -111,10 +112,30 @@ def _make_fixture(tmp: Path):
 
 class TestGen16Admission(unittest.TestCase):
     def test_pcr11_forecast_reproduces_live_gen15(self):
-        # Known live gen15 PCR 11 = dce0368a731a95b811bca89db48318a0557098cd756f31068dd77d54f908a7f3
         res = g16_04.forecast_pcr11(C.G15_MANIFEST_DIGEST, policy_generation=C.POLICY_GENERATION)
         self.assertEqual(res["next_boot_fresh_pcr11"], C.G15_PCR11_LIVE)
         self.assertNotEqual(res["same_boot_double_extend"], res["next_boot_fresh_pcr11"])
+
+    def test_aligned_request_plan_and_context_schema(self):
+        with tempfile.TemporaryDirectory() as td:
+            approval, _proj, _review, _cf, _manifest, mid, _enr = _make_fixture(Path(td))
+            req = json.loads((approval / "reviewed-request.json").read_bytes())
+            ctx = json.loads((approval / "approved-context.json").read_bytes())
+            plan = req["activation_plan"]
+            self.assertEqual(req["schema"], "arda.campaign_d.staging_request.v1")
+            self.assertEqual(req["status"], "SEALED_UNSIGNED")
+            self.assertIs(req["production_authorized"], False)
+            self.assertEqual(req["interlock"], "KEEP_CLOSED")
+            self.assertEqual(req["generation"], 16)
+            self.assertEqual(req["deployment"]["r13_policy_sha256"], C.G16_R13_POLICY_SHA256)
+            self.assertTrue(any(g.get("generation") == 15 for g in req["prior_generations"]))
+            self.assertEqual(frozenset(plan.keys()), C.PLAN_FIELDS)
+            self.assertEqual(plan["action"], "activate")
+            self.assertEqual(plan["generation"], 16)
+            self.assertEqual(plan["prior_generation"], 15)
+            self.assertEqual(plan["manifest_id"], mid)
+            self.assertEqual(ctx["schema"], "arda.gen16.admission_context.v1")
+            self.assertEqual(ctx["current_boot_deployment_sha256"], C.G15_DEPLOYMENT_SHA256)
 
     def test_precheck_passes_clean_fixture_and_catches_all_gen15_lessons(self):
         with tempfile.TemporaryDirectory() as td:
@@ -123,11 +144,29 @@ class TestGen16Admission(unittest.TestCase):
             orig_enr = g16_pre.EXPECTED_ENROLLMENT_SHA
             g16_pre.EXPECTED_ENROLLMENT_SHA = enr_sha
             try:
+                # Top-level next_leaf == 11 -> PASS
                 rc, _ = g16_pre.run_precheck(
                     approval_dir=approval, proj_dir=proj, review_dir=review,
                     cf_status_json=cf_status, skip_root_ownership=True, skip_fsverity_ioctl=True,
                 )
                 self.assertEqual(rc, 0)
+
+                # Nested key.next_leaf == 11 (live /v1/enrollment-status shape) -> PASS
+                cf_status.write_text(json.dumps({"status": "ACTIVE", "key": {"next_leaf": 11}}))
+                rc, _ = g16_pre.run_precheck(
+                    approval_dir=approval, proj_dir=proj, review_dir=review,
+                    cf_status_json=cf_status, skip_root_ownership=True, skip_fsverity_ioctl=True,
+                )
+                self.assertEqual(rc, 0)
+
+                # Nested key.next_leaf != 11 -> FAIL
+                cf_status.write_text(json.dumps({"status": "ACTIVE", "key": {"next_leaf": 12}}))
+                rc, _ = g16_pre.run_precheck(
+                    approval_dir=approval, proj_dir=proj, review_dir=review,
+                    cf_status_json=cf_status, skip_root_ownership=True, skip_fsverity_ioctl=True,
+                )
+                self.assertEqual(rc, 1)
+                cf_status.write_text(json.dumps({"next_leaf": 11}))
 
                 # Lesson (a): missing review dir -> FAIL
                 os.rename(review, tmp / "review_gone")
@@ -156,14 +195,6 @@ class TestGen16Admission(unittest.TestCase):
                 )
                 self.assertEqual(rc, 1)
                 (proj / "measured-critical-v16-twin.json").unlink()
-
-                # Lesson (e): wrong CF next_leaf -> FAIL
-                cf_status.write_text(json.dumps({"next_leaf": 12}))
-                rc, _ = g16_pre.run_precheck(
-                    approval_dir=approval, proj_dir=proj, review_dir=review,
-                    cf_status_json=cf_status, skip_root_ownership=True, skip_fsverity_ioctl=True,
-                )
-                self.assertEqual(rc, 1)
             finally:
                 g16_pre.EXPECTED_ENROLLMENT_SHA = orig_enr
 
@@ -182,6 +213,79 @@ class TestGen16Admission(unittest.TestCase):
             self.assertFalse((proj / "measured-critical-v16-twin.json").exists())
             self.assertTrue((bk / "measured-critical-v16-twin.json").exists())
             self.assertEqual(json.loads((proj / f"{mid}.json").read_bytes()), manifest)
+
+    def test_make_cf_gen16_updates_generation_and_enforces_quorum_routes(self):
+        with tempfile.TemporaryDirectory() as td:
+            b = Path(td)
+            (b / "cloudflare").mkdir()
+            (b / "providers/cloudflare").mkdir(parents=True)
+            (b / "cloudflare/release-config.mjs").write_text("need(c.expected.generation===15&&true,'STAGE');\n")
+            (b / "cloudflare/hss-enrollment.mjs").write_text("const r=['/v1/renew-existing-cf'];\n")
+            (b / "providers/cloudflare/worker.mjs").write_text("const p=['/v1/renew-existing-cf','/v1/quorum-vote'];\n")
+            mk_cf.apply(b, check=False, bundle=True)
+            self.assertIn("expected.generation===16&&", (b / "cloudflare/release-config.mjs").read_text())
+
+            # Missing /v1/quorum-vote must refuse
+            (b / "providers/cloudflare/worker.mjs").write_text("const p=['/v1/renew-existing-cf'];\n")
+            (b / "cloudflare/release-config.mjs").write_text("need(c.expected.generation===15&&true,'STAGE');\n")
+            with self.assertRaises(SystemExit):
+                mk_cf.apply(b, check=True, bundle=True)
+
+    def test_hf_deploy_check_enforces_quorum_route_preservation(self):
+        with tempfile.TemporaryDirectory() as td:
+            ro = Path(td)
+            pol = json.dumps({"epoch": 2}).encode()
+            stage = json.dumps({"generation": 16}).encode()
+            hf = {
+                "provider": "hf",
+                "runtime_identity": {"space_id": "Byron230686/arda-pq-policy-witness"},
+                "policy_file_sha256": C.sha(pol),
+                "stage_request_sha256": C.sha(stage),
+            }
+            (ro / "policy.json").write_bytes(pol)
+            (ro / "hf.json").write_bytes(json.dumps(hf).encode())
+            sp = ro / "hf-space"
+            ov = sp / "overlay"
+            (sp / "Dockerfile").parent.mkdir(parents=True)
+            (sp / "Dockerfile").write_text("FROM scratch\n")
+            (sp / "README.md").write_text("# test\n")
+            files = {
+                "inputs/generation16-staging-request.json": stage,
+                "arda_quorum/provider_http.py": b"if path=='/v1/quorum-vote': handle_quorum_vote()\n",
+                "arda_quorum/quorum_route.py": b"# route\n",
+                "arda_quorum/gen16/witness_core.py": b"# core\n",
+                "arda_quorum/gen16/verdict_quorum.py": b"# quorum\n",
+                "providers/quorum/pins-routine.json": b"{}\n",
+                "providers/quorum/pins-admission.json": b"{}\n",
+            }
+            sums = []
+            for rel, data in sorted(files.items()):
+                fp = ov / rel
+                fp.parent.mkdir(parents=True, exist_ok=True)
+                fp.write_bytes(data)
+                sums.append(f"{C.sha(data)}  ./{rel}")
+            (ov / "OVERLAY.SHA256SUMS").write_text("\n".join(sums) + "\n")
+            g16_64.check(ro)
+
+            # Removing /v1/quorum-vote from provider_http.py must fail
+            bad_http = b"if path=='/v1/review-vote': pass\n"
+            (ov / "arda_quorum/provider_http.py").write_bytes(bad_http)
+            sums2 = [
+                f"{C.sha(bad_http)}  ./arda_quorum/provider_http.py" if "provider_http.py" in line else line
+                for line in sums
+            ]
+            (ov / "OVERLAY.SHA256SUMS").write_text("\n".join(sums2) + "\n")
+            with self.assertRaises(AssertionError):
+                g16_64.check(ro)
+
+    def test_g16_collect_current_and_paths(self):
+        r = subprocess.run([sys.executable, str(ADM_DIR / "make_g16_collect.py"), "--check"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("G16_COLLECT_CURRENT", r.stdout)
+        txt = (ADM_DIR / "g16_collect.py").read_text()
+        self.assertIn('APPROVAL = Path("/etc/arda/gen16-admission")', txt)
+        self.assertIn('LAUNCHER = "/usr/local/libexec/arda/gen16-host-bootstrap.py"', txt)
+        self.assertIn('"GEN16_HOST_ACTIVATION_COMMITTED"', txt)
 
     def test_make_gen16_boot_template_roundtrip(self):
         g15 = {
