@@ -216,6 +216,18 @@ struct {
 #define FOEDUS_EFFECT_NET_EGRESS_MODEL  (1ULL << 18)
 #define ARDA_QUORUM_ABI_VERSION         1U
 
+/* GEN18 Wave 3 (P5b): mmap PROT_EXEC and bpf() command constants. */
+#define FOEDUS_PROT_EXEC                0x4U
+#define FOEDUS_BPF_CMD_MAP_UPDATE_ELEM  2
+#define FOEDUS_BPF_CMD_MAP_DELETE_ELEM  3
+#define FOEDUS_BPF_CMD_PROG_LOAD        5
+#define FOEDUS_BPF_CMD_MAP_GET_FD_BY_ID 14
+#define FOEDUS_BPF_CMD_MAP_FREEZE       22
+#define FOEDUS_BPF_CMD_MAP_UPDATE_BATCH 26
+#define FOEDUS_BPF_CMD_MAP_DELETE_BATCH 27
+#define FOEDUS_BPF_CMD_LINK_CREATE      28
+#define FOEDUS_BPF_CMD_LINK_UPDATE      29
+
 /* GEN17: access mode bits (uapi/asm-generic fcntl.h, linux/fs.h FMODE_WRITE). */
 #define FOEDUS_O_ACCMODE                3U
 #define FOEDUS_O_WRONLY                 1U
@@ -395,6 +407,21 @@ struct {
     __type(key, __u32);
     __type(value, struct arda_quorum_state_v1);
 } arda_quorum_state_map SEC(".maps");
+
+/* GEN18 Wave 3 (P5b): Protected ARDA BPF map IDs and mmap_file enforcement mode (0=audit default, 1=enforce). */
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 64);
+    __type(key, __u32);
+    __type(value, __u32);
+} arda_protected_map_ids SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, __u32);
+} arda_mmap_enforce_mode SEC(".maps");
 
 static __always_inline void
 arda_emit_audit_event(
@@ -991,6 +1018,157 @@ int BPF_PROG(
         return foedus_deny_audit(
             cgroup_id, generation, FOEDUS_DENY_RENAME_PROTECTED,
             ARDA_AUDIT_SRC_INODE_RENAME, ino, dev
+        );
+    }
+    return ret;
+}
+
+/*
+ * GEN18 Wave 3 (P5b): File-backed PROT_EXEC mmap guard.
+ * Preserves ALL anonymous JITs (file == NULL -> immediate allow) for Python/V8/CUDA/PyTorch.
+ * Strictly scoped to FOEDUS-enrolled cgroups; defaults to audit mode (arda_mmap_enforce_mode[0] == 0).
+ */
+SEC("lsm/mmap_file")
+int BPF_PROG(
+    foedus_mmap_file_guard,
+    struct file *file,
+    unsigned long reqprot,
+    unsigned long prot,
+    unsigned long flags,
+    int ret
+)
+{
+    __u32 index = 0;
+    __u64 cgroup_id;
+    __u64 generation = 0;
+    __u64 *active_generation;
+    __u64 ino = 0;
+    __u32 dev = 0;
+    int enrolment;
+
+    if (ret != 0)
+        return ret;
+    /* NT-06 invariant: anonymous PROT_EXEC mappings (JITs) are NEVER blocked. */
+    if (!file)
+        return ret;
+    if (!(prot & FOEDUS_PROT_EXEC))
+        return ret;
+
+    cgroup_id = bpf_get_current_cgroup_id();
+    enrolment = foedus_enrolment(cgroup_id);
+    if (enrolment == FOEDUS_ENROL_NONE)
+        return ret;
+
+    if (file->f_inode) {
+        ino = file->f_inode->i_ino;
+        if (file->f_inode->i_sb)
+            dev = file->f_inode->i_sb->s_dev;
+    }
+
+    active_generation = bpf_map_lookup_elem(&arda_active_generation_map, &cgroup_id);
+    if (active_generation)
+        generation = *active_generation;
+
+    if (enrolment == FOEDUS_ENROL_VALID && generation != 0) {
+        struct arda_digest_buffer *actual = bpf_map_lookup_elem(&arda_dig_work, &index);
+        if (actual) {
+            __builtin_memset(actual, 0, sizeof(*actual));
+            struct bpf_dynptr digest_ptr;
+            if (!bpf_dynptr_from_mem(actual, sizeof(*actual), 0, &digest_ptr) &&
+                !bpf_get_fsverity_digest(file, &digest_ptr) &&
+                ((actual->algorithm == 1 && actual->size == 32) ||
+                 (actual->algorithm == 2 && actual->size == 64))) {
+                struct arda_verity_identity_key digest_key;
+                __builtin_memset(&digest_key, 0, sizeof(digest_key));
+                digest_key.cgroup_id = cgroup_id;
+                digest_key.generation = generation;
+                digest_key.algorithm_id = actual->algorithm;
+                digest_key.digest_size = actual->size;
+                __builtin_memcpy(digest_key.digest, actual->digest, 64);
+                __u32 *digest_allowed = bpf_map_lookup_elem(&arda_verity_identity_map, &digest_key);
+                if (digest_allowed && *digest_allowed != 0)
+                    return ret;
+            }
+        }
+    }
+
+    __u32 *enforce = bpf_map_lookup_elem(&arda_mmap_enforce_mode, &index);
+    if (enforce && *enforce == 1U) {
+        return foedus_deny_audit(
+            cgroup_id, generation, FOEDUS_DENY_MMAP_UNMEASURED,
+            ARDA_AUDIT_SRC_MMAP_FILE, ino, dev
+        );
+    }
+
+    /* Default audit mode (0): stream 96B audit event with enforced=0 and allow. */
+    arda_emit_audit_event(
+        cgroup_id,
+        generation,
+        ino,
+        dev,
+        ARDA_AUDIT_SRC_MMAP_FILE,
+        0U,
+        FOEDUS_DENY_MMAP_UNMEASURED,
+        ARDA_AUDIT_FLAG_FOEDUS_ENROLLED
+    );
+    return ret;
+}
+
+/*
+ * GEN18 Wave 3 (P5b): BPF syscall guard protecting ARDA pinned maps and blocking
+ * unauthorized BPF map mutations or program loads from FOEDUS-enrolled cgroups.
+ * Non-enrolled cgroups (system.slice, operator bpftool) exit immediately on enrolment check.
+ */
+SEC("lsm/bpf")
+int BPF_PROG(
+    foedus_bpf_map_guard,
+    int cmd,
+    union bpf_attr *attr,
+    unsigned int size,
+    int ret
+)
+{
+    __u64 cgroup_id;
+    __u64 generation = 0;
+    __u64 *active_generation;
+    int enrolment;
+
+    if (ret != 0)
+        return ret;
+
+    cgroup_id = bpf_get_current_cgroup_id();
+    enrolment = foedus_enrolment(cgroup_id);
+    if (enrolment == FOEDUS_ENROL_NONE)
+        return ret;
+
+    active_generation = bpf_map_lookup_elem(&arda_active_generation_map, &cgroup_id);
+    if (active_generation)
+        generation = *active_generation;
+
+    if (cmd == FOEDUS_BPF_CMD_MAP_GET_FD_BY_ID && attr) {
+        __u32 target_id = 0;
+        bpf_probe_read_kernel(&target_id, sizeof(target_id), &attr->map_id);
+        __u32 *is_protected = bpf_map_lookup_elem(&arda_protected_map_ids, &target_id);
+        if (is_protected && *is_protected != 0) {
+            return foedus_deny_audit(
+                cgroup_id, generation, FOEDUS_DENY_BPF_MAP_MUTATION,
+                ARDA_AUDIT_SRC_BPF_SYSCALL, (__u64)target_id, (__u32)cmd
+            );
+        }
+        return ret;
+    }
+
+    if (cmd == FOEDUS_BPF_CMD_MAP_UPDATE_ELEM ||
+        cmd == FOEDUS_BPF_CMD_MAP_DELETE_ELEM ||
+        cmd == FOEDUS_BPF_CMD_MAP_UPDATE_BATCH ||
+        cmd == FOEDUS_BPF_CMD_MAP_DELETE_BATCH ||
+        cmd == FOEDUS_BPF_CMD_MAP_FREEZE ||
+        cmd == FOEDUS_BPF_CMD_PROG_LOAD ||
+        cmd == FOEDUS_BPF_CMD_LINK_CREATE ||
+        cmd == FOEDUS_BPF_CMD_LINK_UPDATE) {
+        return foedus_deny_audit(
+            cgroup_id, generation, FOEDUS_DENY_BPF_MAP_MUTATION,
+            ARDA_AUDIT_SRC_BPF_SYSCALL, (__u64)cmd, size
         );
     }
     return ret;

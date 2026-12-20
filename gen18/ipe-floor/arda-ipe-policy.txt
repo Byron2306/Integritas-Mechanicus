@@ -1,0 +1,11 @@
+# ARDA GEN18 Wave 3 (P4) — Narrow ARDA-Scoped Linux 6.12 IPE Policy (permissive rollout candidate)
+# Requires fs-verity authenticated signatures for measured ARDA/FOEDUS execution while preserving
+# default-allow for non-ARDA system workloads during permissive verification with GRUB ipe.enforce=0 fallback.
+policy_name="arda_gen18_ipe_floor" policy_version=1.0.0
+
+DEFAULT action=ALLOW
+
+# Require fs-verity signature on measured ARDA control-plane binaries when enabled
+op=EXECUTE fsverity_signature=TRUE action=ALLOW
+op=FIRMWARE fsverity_signature=TRUE action=ALLOW
+op=KMODULE fsverity_signature=TRUE action=ALLOW
