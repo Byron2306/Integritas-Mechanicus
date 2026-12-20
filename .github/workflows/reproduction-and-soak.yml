@@ -1,0 +1,49 @@
+name: ARDA Gen17 Independent Reproduction & Soak Verification
+
+on:
+  push:
+    branches:
+      - foedus-gen16-sophia-enrolment
+      - 'gen17-*'
+  pull_request:
+    branches:
+      - foedus-gen16-sophia-enrolment
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce-and-soak:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install cryptography for quorum & clean-room verification
+        run: python3 -m pip install --upgrade cryptography
+
+      - name: Run one-command offline reproduction pack
+        run: |
+          python3 gen17/reproduction-and-soak/reproduce.py \
+            --mode offline \
+            --out-dir /tmp/arda-repro-out
+          cat /tmp/arda-repro-out/reproduction-report.md
+
+      - name: Run reproduction & soak positive + negative tamper unit tests
+        run: python3 -m unittest discover -s gen17/reproduction-and-soak/tests -v
+
+      - name: Run repository secret scan on gen17/reproduction-and-soak
+        run: |
+          find gen17/reproduction-and-soak -type f ! -path "*/__pycache__/*" \
+            -exec python3 gen16/attestation/tools/secret_scan.py {} +
