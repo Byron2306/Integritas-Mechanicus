@@ -66,6 +66,21 @@ DEFAULT_TTL_SECONDS = 3600
 MAX_TTL_SECONDS = 3600
 MIN_TTL_SECONDS = 60
 
+# GEN17 rollout: Sophia projection effect profiles.
+#   gen16 (default, live today): READ_PUBLIC + EXEC_TOOL (allow mask 0x41).
+#   gen17: adds WRITE_OWN_MEMORY so the sentinel heartbeat write is allowed under gen17 lsm/file_open
+#          enforcement (allow mask 0x45).
+# The profile is chosen by the root-owned config file DEFAULT_EFFECTS_CONFIG (absent = gen16, so gen16
+# behaviour is unchanged until the gen17 rollout writes it). Any malformed/unknown config refuses
+# (fail closed). admit, refresh and the 30-minute refresh timer all use the same resolution.
+DEFAULT_EFFECTS_CONFIG = "/etc/arda/foedus/sophia-effects.json"
+EFFECTS_CONFIG_SCHEMA = "arda.foedus.sophia_effects.v1"
+SOPHIA_EFFECT_PROFILES: Dict[str, List[str]] = {
+    "gen16": ["READ_PUBLIC", "EXEC_TOOL"],
+    "gen17": ["READ_PUBLIC", "WRITE_OWN_MEMORY", "EXEC_TOOL"],
+}
+SOPHIA_EFFECT_MASKS: Dict[str, int] = {"gen16": 0x41, "gen17": 0x45}
+
 
 class LifecycleError(SystemExit):
     def __init__(self, reason: str):
@@ -199,6 +214,29 @@ def resolve_target_cgroup(
     return cg, None, None
 
 
+def resolve_effects_profile(config_path: Optional[str] = None) -> Tuple[str, List[str], str]:
+    """Return (profile, allow_effects, source). Absent config -> gen16. Malformed -> refuse."""
+    path = Path(config_path or DEFAULT_EFFECTS_CONFIG)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return "gen16", list(SOPHIA_EFFECT_PROFILES["gen16"]), "default_no_config"
+    except OSError as exc:
+        raise LifecycleError(f"effects_config_unreadable:{path}:{type(exc).__name__}")
+    try:
+        cfg = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise LifecycleError(f"effects_config_invalid_json:{path}")
+    if not isinstance(cfg, dict) or cfg.get("schema") != EFFECTS_CONFIG_SCHEMA:
+        raise LifecycleError(f"effects_config_schema:{path}")
+    if set(cfg) - {"schema", "profile", "note"}:
+        raise LifecycleError(f"effects_config_unknown_fields:{path}")
+    profile = cfg.get("profile")
+    if profile not in SOPHIA_EFFECT_PROFILES:
+        raise LifecycleError(f"effects_config_unknown_profile:{profile!r}")
+    return profile, list(SOPHIA_EFFECT_PROFILES[profile]), str(path)
+
+
 def build_signed_envelope(
     *,
     cgroup_id: int,
@@ -208,6 +246,7 @@ def build_signed_envelope(
     now_utc: dt.datetime,
     ttl_seconds: int,
     decision_id_prefix: str = "sophia",
+    allow_effects: Optional[List[str]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Compile and Ed25519-sign a fresh FOEDUS projection envelope for Sophia (principal 1)."""
     validate_ttl(ttl_seconds)
@@ -227,7 +266,7 @@ def build_signed_envelope(
         "decision_nonce": nonce,
         "issued_at": _utc_iso(issued),
         "expires_at": _utc_iso(expires),
-        "allow_effects": ["READ_PUBLIC", "EXEC_TOOL"],
+        "allow_effects": ["READ_PUBLIC", "EXEC_TOOL"] if allow_effects is None else list(allow_effects),
         "deny_effects": [],
         "article_allow": [1, 2],
         "article_deny": [],
@@ -344,6 +383,8 @@ def run_admit(args: argparse.Namespace) -> Dict[str, Any]:
         raise LifecycleError(f"generation_mismatch:{args.generation}!={gen}")
     check_manifest_generation_live(gen, getattr(args, "ring0_restore", RING0_RESTORE))
     ttl = validate_ttl(args.ttl_seconds)
+    profile, effects, effects_src = resolve_effects_profile(getattr(args, "effects_config", None))
+    print(f"sophia-admit effects_profile={profile} allow_effects={effects} source={effects_src}", file=sys.stderr)
 
     if apply:
         _retire_previous_dead_instance(args, cg, cgroup_root=args.cgroup_root)
@@ -356,6 +397,7 @@ def run_admit(args: argparse.Namespace) -> Dict[str, Any]:
         now_utc=now_utc,
         ttl_seconds=ttl,
         decision_id_prefix="sophia-admit",
+        allow_effects=effects,
     )
 
     with tempfile.TemporaryDirectory(prefix="sophia-admit-") as td:
@@ -414,6 +456,8 @@ def run_admit(args: argparse.Namespace) -> Dict[str, Any]:
             "txid": sophia_rec["txid"],
             "sophia_receipt_path": sophia_receipt_path,
             "sophia_receipt_sha256": sophia_rec["receipt_sha256"],
+            "effects_profile": profile,
+            "allow_effects": effects,
         },
         apply=apply,
         receipt_out=args.receipt_out,
@@ -448,6 +492,8 @@ def run_refresh(args: argparse.Namespace) -> Dict[str, Any]:
         raise LifecycleError(f"generation_mismatch:{args.generation}!={gen}")
     check_manifest_generation_live(gen, getattr(args, "ring0_restore", RING0_RESTORE))
     ttl = validate_ttl(args.ttl_seconds)
+    profile, effects, effects_src = resolve_effects_profile(getattr(args, "effects_config", None))
+    print(f"sophia-refresh effects_profile={profile} allow_effects={effects} source={effects_src}", file=sys.stderr)
 
     # Check current receipt if present: refuse silently refreshing a mismatched cgroup
     current_path = Path(args.receipt_dir) / "sophia-current.json"
@@ -465,6 +511,7 @@ def run_refresh(args: argparse.Namespace) -> Dict[str, Any]:
         now_utc=now_utc,
         ttl_seconds=ttl,
         decision_id_prefix="sophia-refresh",
+        allow_effects=effects,
     )
 
     with tempfile.TemporaryDirectory(prefix="sophia-refresh-") as td:
@@ -518,6 +565,8 @@ def run_refresh(args: argparse.Namespace) -> Dict[str, Any]:
             "decision_sha256": envelope["payload"]["decision_sha256"],
             "projection_sha256": envelope["payload"]["projection_sha256"],
             "txid": txn["txid"],
+            "effects_profile": profile,
+            "allow_effects": effects,
             "sophia_receipt_path": prev.get(
                 "sophia_receipt_path",
                 str(Path(args.state_dir) / "receipts" / f"sophia-{cg}-g{gen}.json"),
@@ -641,6 +690,8 @@ def build_parser(default_cmd: Optional[str] = None) -> argparse.ArgumentParser:
             s.add_argument("--authority-key", default=DEFAULT_AUTHORITY_KEY)
             s.add_argument("--authority-pub", default=DEFAULT_AUTHORITY_PUB)
             s.add_argument("--ttl-seconds", type=int, default=DEFAULT_TTL_SECONDS)
+            s.add_argument("--effects-config", default=DEFAULT_EFFECTS_CONFIG,
+                           help="Sophia effects profile config (absent = gen16: READ_PUBLIC + EXEC_TOOL)")
             s.add_argument("--qualification-key-ok", action="store_true")
         if name == "admit":
             s.add_argument("--offline-manifest", action="store_true")

@@ -1,0 +1,19 @@
+[Unit]
+Description=ARDA GEN17 FOEDUS protected-inode populator (runs before Sophia is enrolled)
+Documentation=file:/usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py
+Requires=arda-ring0.service
+After=arda-ring0.service local-fs.target
+Before=arda-sophia.service
+ConditionPathExists=/sys/fs/bpf/arda/foedus_protected_inode_map
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+ExecStart=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py --apply
+ExecReload=/usr/bin/python3 /usr/local/libexec/arda/foedus/gen17/populate-protected-inodes.py --apply
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=arda-sophia.service
