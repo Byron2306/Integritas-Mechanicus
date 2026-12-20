@@ -284,14 +284,97 @@ def make_loss_receipt(
     return receipt
 
 
+class DuplicateConflictError(ValueError):
+    """Raised when a replayed event shares an identity with an archived event but differs in content."""
+
+
+class DedupHydrationError(ValueError):
+    """Raised when the persisted archive cannot be scanned safely for deduplication (fail closed)."""
+
+
+# Fields excluded from duplicate content comparison: ts_utc is assigned by the consumer at ingest
+# time, and loss_delta_since_prev depends on the position of the record within its ingest batch.
+_DEDUP_IGNORED_FIELDS = frozenset({"ts_utc", "loss_delta_since_prev"})
+
+
+def event_identity(event: Dict[str, Any]) -> tuple:
+    """Exactly-once identity of an arda.audit.ringbuf-event.v1 record.
+
+    The 96-byte ABI record carries no boot ID, so the identity is
+    (boot_id or None, cpu, seq, ts_boottime_ns). ts_boottime_ns pins the record to one
+    producer lifetime on a boot, so a per-CPU sequence reset yields a different identity,
+    while a byte-identical crash replay matches. When the caller supplies boot_id
+    (constructor or ingest_batch) it is stamped on the archived event and included as well,
+    so a cold reboot that resets seq to 1 is never mistaken for a replay.
+    """
+    return (event.get("boot_id"), event["cpu"], event["seq"], event["ts_boottime_ns"])
+
+
+def _dedup_content(event: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in event.items() if k not in _DEDUP_IGNORED_FIELDS}
+
+
+def load_persisted_event_identities(archive_dir: Path | str) -> Dict[tuple, Dict[str, Any]]:
+    """Scan every sealed and active segment-*.jsonl in archive_dir for persisted ringbuf events.
+
+    Fail closed: an unreadable segment, a torn (non newline-terminated) tail, corrupt JSON or a
+    malformed ringbuf event raises DedupHydrationError instead of silently forgetting identities.
+    """
+    adir = Path(archive_dir)
+    seen: Dict[tuple, Dict[str, Any]] = {}
+    if not adir.is_dir():
+        return seen
+    for seg in sorted(adir.glob("segment-*.jsonl")):
+        try:
+            data = seg.read_bytes()
+        except OSError as exc:
+            raise DedupHydrationError(f"unreadable_segment:{seg.name}:{exc}") from exc
+        if data and not data.endswith(b"\n"):
+            raise DedupHydrationError(f"torn_segment_tail:{seg.name}")
+        for lineno, line in enumerate(data.splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError as exc:
+                raise DedupHydrationError(f"corrupt_json:{seg.name}:{lineno}") from exc
+            if not isinstance(entry, dict):
+                raise DedupHydrationError(f"corrupt_entry:{seg.name}:{lineno}")
+            ev = entry.get("event")
+            if not isinstance(ev, dict) or ev.get("schema") != SCHEMA_RINGBUF_EVENT:
+                continue
+            try:
+                key = event_identity(ev)
+            except KeyError as exc:
+                raise DedupHydrationError(f"malformed_ringbuf_event:{seg.name}:{lineno}:{exc}") from exc
+            prior = seen.get(key)
+            if prior is not None and _dedup_content(prior) != _dedup_content(ev):
+                raise DedupHydrationError(f"conflicting_persisted_identity:{seg.name}:{lineno}:{key!r}")
+            seen.setdefault(key, ev)
+    return seen
+
+
 class AuditRingbufConsumer:
     """Stateful offline/live consumer that archives decoded ringbuf events + 4-way accounting."""
 
-    def __init__(self, archive: EvidenceArchive) -> None:
+    def __init__(
+        self,
+        archive: EvidenceArchive,
+        *,
+        boot_id: Optional[str] = None,
+        deduplicate: bool = True,
+    ) -> None:
         self.archive = archive
+        self.boot_id = boot_id
+        self.deduplicate = deduplicate
         self.seq_watermark = 0
         self.loss_watermark = 0
         self.total_persisted = 0
+        self.total_duplicates_skipped = 0
+        # Hydrate the exactly-once index from everything already persisted on disk.
+        self._seen: Dict[tuple, Dict[str, Any]] = (
+            load_persisted_event_identities(archive.archive_dir) if deduplicate else {}
+        )
 
     def ingest_batch(
         self,
@@ -302,8 +385,10 @@ class AuditRingbufConsumer:
         ts_utc: Optional[str] = None,
         append_accounting_receipt: bool = True,
         strict: bool = True,
+        boot_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         now = ts_utc or utc_now_iso()
+        effective_boot = self.boot_id if boot_id is None else boot_id
         prev_loss = self.loss_watermark
         curr_loss = prev_loss if loss_total is None else loss_total
         loss_delta = curr_loss - prev_loss
@@ -336,9 +421,36 @@ class AuditRingbufConsumer:
             )
             decoded.append(ev)
 
-        archived_events: List[Dict[str, Any]] = []
+        if effective_boot is not None:
+            for ev in decoded:
+                ev["boot_id"] = effective_boot
+
+        # Re-scan disk before deciding, so events persisted by earlier consumer instances
+        # (e.g. before a crash/restart) or other writers are recognised. Fail closed on damage.
+        seen = load_persisted_event_identities(self.archive.archive_dir) if self.deduplicate else {}
+        to_append: List[Dict[str, Any]] = []
+        batch_new: Dict[tuple, Dict[str, Any]] = {}
+        duplicates_skipped = 0
         for ev in decoded:
+            if not self.deduplicate:
+                to_append.append(ev)
+                continue
+            key = event_identity(ev)
+            prior = seen.get(key, batch_new.get(key))
+            if prior is None:
+                batch_new[key] = ev
+                to_append.append(ev)
+                continue
+            if _dedup_content(prior) != _dedup_content(ev):
+                raise DuplicateConflictError(f"duplicate_identity_content_conflict:{key!r}")
+            duplicates_skipped += 1
+
+        archived_events: List[Dict[str, Any]] = []
+        for ev in to_append:
             archived_events.append(self.archive.append_audit_event(ev, ts_utc=now))
+        if self.deduplicate:
+            self._seen = seen
+            self._seen.update(batch_new)
 
         loss_receipt_entry: Optional[Dict[str, Any]] = None
         if loss_delta > 0:
@@ -361,10 +473,13 @@ class AuditRingbufConsumer:
             self.seq_watermark = curr_seq
             self.loss_watermark = curr_loss
             self.total_persisted += len(decoded)
+            self.total_duplicates_skipped += duplicates_skipped
 
         return {
             "ok": accounting["invariant_ok"],
-            "persisted_count": len(archived_events),
+            "persisted_count": len(decoded),
+            "appended_count": len(archived_events),
+            "duplicates_skipped": duplicates_skipped,
             "loss_receipt_emitted": loss_receipt_entry is not None,
             "accounting": accounting,
             "accounting_archived": accounting_entry is not None,
