@@ -177,6 +177,8 @@ expect_open "[3b] Sophia open /dev/urandom" "$SOPHIA_CG" /dev/urandom r
 # [4] Protected inode: mark the fixture protected, then reads need READ_PROTECTED and writes always deny (reason 8).
 read -r PROTECTED_KEY_HEX PROTECTED_VALUE_HEX < <(python3 - "$TMP_DIR/protected.txt" <<'PY'
 import os, sys
+# foedus_file_open_rows imports foedus_rows, which is installed in vendor_foedus/.
+sys.path.insert(0, "/usr/local/libexec/arda/foedus/vendor_foedus")
 sys.path.insert(0, "/usr/local/libexec/arda/foedus")
 sys.path.insert(0, "/usr/local/libexec/arda/foedus/gen17")
 import foedus_file_open_rows as F
