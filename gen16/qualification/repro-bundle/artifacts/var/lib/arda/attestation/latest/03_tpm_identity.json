@@ -1,0 +1,91 @@
+{
+  "captured_at": "2026-12-20T04:15:44Z",
+  "endorsement_primary": {
+    "context_path": "/var/lib/arda/attestation/latest/ak/primary.ctx",
+    "public_pem_path": "/var/lib/arda/attestation/latest/03_ek_public.pem",
+    "public_summary_path": "/var/lib/arda/attestation/latest/03_ek_public.txt",
+    "public_sha256": "784f3afc11fd28e79f0a7f0c381b26f8501d399790793ce3cc8c6e193036dcc2"
+  },
+  "attestation_key": {
+    "context_path": "/var/lib/arda/attestation/latest/ak/ak.ctx",
+    "public_pem_path": "/var/lib/arda/attestation/latest/03_ak_public.pem",
+    "public_summary_path": "/var/lib/arda/attestation/latest/03_ak_public.txt",
+    "public_sha256": "84e8e5257df11bbedeb4db9c333b938836a15819d458b997798dde2503139694"
+  },
+  "manufacturer": "Microsoft (MSFT)",
+  "identity_chain_mode": "ek-certificate+createak",
+  "ek_certificate_present": true,
+  "ek_certificate": {
+    "present": true,
+    "source": "microsoft_pluton_tpm_nv",
+    "nv_index": "0x01c00002",
+    "manufacturer": "Microsoft (MSFT)",
+    "certificate_path": "/var/lib/arda/attestation/latest/03_ek_cert_0x01c00002.bin",
+    "certificate_sha256": "9399b51e3fc78f071e1d1510297dbd0ad33288f6c8a409c796901e77b034c254",
+    "nv_info_path": "/var/lib/arda/attestation/latest/03_ek_nvreadpublic_0x01c00002.txt",
+    "verification_engine": "python-cryptography-in-process",
+    "ek_public_pem_path": "/var/lib/arda/attestation/latest/03_pluton_ek_public.pem",
+    "device_intermediate_path": "/var/lib/arda/attestation/latest/03_pluton_device_ekica.der",
+    "factory_ca_path": "/etc/arda/trust/microsoft-pluton/pluton-factory-device.pem",
+    "policy_ca_path": "/etc/arda/trust/microsoft-pluton/microsoft-pluton-policy-ca-a.pem",
+    "root_path": "/etc/arda/trust/microsoft-pluton/microsoft-pluton-root-ca-2021.pem",
+    "tpm_ek_spki_sha256": "ea32377295f9867a4562d9c3972fd260669e40f86c64c822aa18dbd28f5a593c",
+    "certificate_spki_sha256": "ea32377295f9867a4562d9c3972fd260669e40f86c64c822aa18dbd28f5a593c",
+    "spki_match": true,
+    "chain_verified": true,
+    "chain_signature_verified": true,
+    "root_sha256": "32ab5fe7cb4396659fcb621ca14c6fb8fc2420f64050637d77e45a86c5d3916e",
+    "chain": [
+      {
+        "depth": 0,
+        "subject": "CN=PlutonId 04210BE837ACADE766EB3FEACF82620B00,OU=6.4.1.383,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US",
+        "issuer": "CN=02210BE837ACADE766EB3FEACF82620B00,OU=DEVICE EKICA DFID0001,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US",
+        "sha256": "9399b51e3fc78f071e1d1510297dbd0ad33288f6c8a409c796901e77b034c254",
+        "not_after": "2039-12-15T23:59:59+00:00"
+      },
+      {
+        "depth": 1,
+        "subject": "CN=02210BE837ACADE766EB3FEACF82620B00,OU=DEVICE EKICA DFID0001,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US",
+        "issuer": "CN=Pluton Factory DEVICE EK ICA DFID0001,O=Advanced Micro Devices Inc.,L=Santa Clara,ST=California,C=US",
+        "sha256": "fd919258424f782c02e2e990a9ed4d4f1fb300210da6f6e926bbd4471719551e",
+        "not_after": "2039-12-15T23:59:59+00:00"
+      },
+      {
+        "depth": 2,
+        "subject": "CN=Pluton Factory DEVICE EK ICA DFID0001,O=Advanced Micro Devices Inc.,L=Santa Clara,ST=California,C=US",
+        "issuer": "CN=Microsoft Pluton Policy CA A,O=Microsoft Corporation,C=US",
+        "sha256": "fb05677845426c8a2bc6350433693d3f60fdf23ee974b1c15fa267c36e9b00fc",
+        "not_after": "2039-12-31T18:38:05+00:00"
+      },
+      {
+        "depth": 3,
+        "subject": "CN=Microsoft Pluton Policy CA A,O=Microsoft Corporation,C=US",
+        "issuer": "CN=Microsoft Pluton Root CA 2021,O=Microsoft Corporation,C=US",
+        "sha256": "ef3a5645e85c87823443194f5205ac590ea9d6b9b9ce06587491f95635f0ee59",
+        "not_after": "2041-10-14T19:39:24+00:00"
+      },
+      {
+        "depth": 4,
+        "subject": "CN=Microsoft Pluton Root CA 2021,O=Microsoft Corporation,C=US",
+        "issuer": "CN=Microsoft Pluton Root CA 2021,O=Microsoft Corporation,C=US",
+        "sha256": "32ab5fe7cb4396659fcb621ca14c6fb8fc2420f64050637d77e45a86c5d3916e",
+        "not_after": "2046-10-14T19:29:48+00:00"
+      }
+    ],
+    "verify_reason": "ok"
+  },
+  "ak_certified_by_ek": true,
+  "ak_createak": {
+    "ok": true,
+    "context_path": "/var/lib/arda/attestation/latest/ak/ak.ctx",
+    "name_path": "/var/lib/arda/attestation/latest/ak/ak.name",
+    "qualified_name_path": "/var/lib/arda/attestation/latest/ak/ak.qname",
+    "mode": "createak"
+  },
+  "ak_certification": {
+    "ok": false,
+    "reason": "command failed (/usr/bin/tpm2 certifycreation -C /var/lib/arda/attestation/latest/ak/primary.ctx -c /var/lib/arda/attestation/latest/ak/ak.ctx -d /var/lib/arda/attestation/latest/ak/ak.creation.hash -t /var/lib/arda/attestation/latest/ak/ak.creation.ticket -g sha256 --attestation /var/lib/arda/attestation/latest/03_ak_creation_attest.bin -o /var/lib/arda/attestation/latest/03_ak_creation_attest.sig): ERROR: Could not open file \"/var/lib/arda/attestation/latest/ak/ak.creation.hash\" error No such file or directory\nERROR: Failed loading creation hash.\nERROR: Unable to run certifycreation"
+  },
+  "trust_note": "manufacturer-rooted identity available",
+  "ak_context_path": "/var/lib/arda/attestation/latest/ak/ak.ctx"
+}

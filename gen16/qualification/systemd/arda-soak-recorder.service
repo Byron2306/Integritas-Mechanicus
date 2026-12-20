@@ -1,0 +1,15 @@
+[Unit]
+Description=ARDA gen16 q-40 soak/history recorder (append-only, 0 spend, offline)
+After=arda-quorum-routine.service
+ConditionPathExists=/usr/local/libexec/arda/qualification/q-40-soak-recorder.py
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 /usr/local/libexec/arda/qualification/q-40-soak-recorder.py
+TimeoutStartSec=300
+Nice=10
+IOSchedulingClass=idle
+UMask=0027
+PrivateTmp=yes
+NoNewPrivileges=yes

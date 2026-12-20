@@ -1,0 +1,41 @@
+# Clean-room independent verification of ARDA gen16 public artifacts (offline, 0 spend).
+# Manual trigger only. Read-only permissions; no secrets; no provider calls.
+# To enable in GitHub, copy this file to the repository root .github/workflows/ (not done automatically).
+name: arda-independent-verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned-compatible tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tpm2-tools openssl
+          python3 -m pip install --disable-pip-version-check 'cryptography>=42'
+      - name: Tool versions
+        run: |
+          python3 --version; openssl version; tpm2_checkquote --version || true; node --version || true
+          python3 -c 'import cryptography; print(cryptography.__version__)'
+      - name: Verify bundle checksums and run clean-room verifier
+        run: bash gen16/qualification/repro-bundle/verify.sh --out "$RUNNER_TEMP/repro"
+      - name: Existing quorum unit tests
+        run: |
+          python3 -m unittest discover -s gen16/quorum/tests -p 'test_verdict_quorum.py' -v
+          node --test gen16/quorum/witnesses/cloudflare/quorum-vote.test.mjs
+      - name: Secret scan of the qualification tree
+        run: python3 gen16/qualification/secret_scan.py gen16/qualification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arda-independent-verify-reports
+          path: ${{ runner.temp }}/repro

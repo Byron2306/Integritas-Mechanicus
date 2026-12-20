@@ -1,0 +1,4 @@
+65e74f3de74b579a92438b3b920750ad3b2af6d6dc3397ce6b28a3312a77cb6c  q-40-soak-recorder.py
+689d2787c4a36857105f833657934fc3c12cb7da59576477c7b25834cc6f8212  install-q40-soak-recorder.sh
+f76d872b5b9ef38171b0112428339a43fcadfe6143c920ff47a8d1672b58192e  systemd/arda-soak-recorder.service
+dd85ecfe7db485b140a16b4a90bd0feba574c64e78520089d40f6c965f75bad0  systemd/arda-soak-recorder.timer

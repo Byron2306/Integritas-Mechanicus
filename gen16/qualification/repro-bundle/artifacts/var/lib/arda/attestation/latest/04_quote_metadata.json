@@ -1,0 +1,9 @@
+{
+  "timestamp": "2026-12-20T04:15:44Z",
+  "nonce": "2a8b1a931497a42f895572fb8c285c43",
+  "nonce_source": "verifier_supplied",
+  "pcr_selection": "sha256:0,1,2,3,4,5,6,7,8,9,11,14",
+  "quote_sha256": "e1402b77cec5099e27e5b3e85fed5fd91dfc332dbd6726ce803db2de698ca23b",
+  "signature_sha256": "bf635b999da860b8a9f0edaf58aeb66cbc4d42ae7647e5f67fa18648fe7d3f02",
+  "silicon_signed": true
+}

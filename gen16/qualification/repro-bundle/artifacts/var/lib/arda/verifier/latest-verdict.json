@@ -1,0 +1,458 @@
+{
+  "gate": {
+    "attestation_envelope_trust": {
+      "algorithm": "tpm-quote-manifest-v1",
+      "externally_verifiable": true,
+      "failure_reason": null,
+      "transparency_integrated": false,
+      "trust_mode": "manufacturer-rooted-quote",
+      "verification_mode": "tpm-quote-manifest-embedded",
+      "verified": true
+    },
+    "attestation_timestamp": "2026-12-20T04:15:57.665670+00:00",
+    "audience": "arda-phase4-attestation-gate",
+    "cloud_witness_attached": false,
+    "externally_verifiable_attestation": true,
+    "failures": [],
+    "local_attestation_passed": true,
+    "local_evidence": {
+      "baseline_pcrs": [
+        "0",
+        "1",
+        "11",
+        "4",
+        "7",
+        "8",
+        "9"
+      ],
+      "baseline_present": true,
+      "boot_measurement": {
+        "active_lsms": {
+          "available": true,
+          "source": "/sys/kernel/security/lsm",
+          "value": "lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm"
+        },
+        "classification": "LAWFUL_FULL",
+        "kernel_cmdline": {
+          "available": true,
+          "source": "/proc/cmdline",
+          "value": "BOOT_IMAGE=/boot/vmlinuz-6.12.111-valinor root=UUID=91eaf260-6403-4c6a-99f7-48b1f0cb1439 ro quiet"
+        },
+        "kernel_release": {
+          "available": true,
+          "source": "/proc/sys/kernel/osrelease",
+          "value": "6.12.111-valinor"
+        },
+        "lockdown": {
+          "available": true,
+          "source": "/sys/kernel/security/lockdown",
+          "value": "none [integrity] confidentiality"
+        },
+        "pcrs": {
+          "0": "a1686da80a7d5df0d21fc98f7133241ed6b1c37ecd870bc901f0e3a91783effd",
+          "1": "218d0a95a020670107b4d49bd2605e572c246b328d10e7747e3d08649f5a2c18",
+          "11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+          "14": "3d5c1cc2d2904b0188da12088108f04bde7f318a0ec77b8aaceac2d35c0a9cfd",
+          "2": "40dd39b38cdcfde6e33606080df44e9054e322c83364f4c1c6f9002a663d13ae",
+          "3": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+          "4": "57e9c414dd1ee70e21adbbd6825c3c79a0ffc5db899dcfee36e7c95b76cedf98",
+          "5": "11b0d3bb446f3ba71de54cb6112410adc53c81cab3ca862480f80caa57fc98f5",
+          "6": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+          "7": "c7ef23e209ab01a137b44fef055cb3f4fc5bb7e1773d5351f6e2f81b23536e76",
+          "8": "6290ed3745c6e19d6ec7f45e6e2f0194f0d0d3d7149369a76538ca6043a901b9",
+          "9": "d222c07a1fea05d7c542ae16357072abc6b6a29a38787b9a3b1bcc8d20a28438"
+        },
+        "secure_boot": {
+          "available": true,
+          "enabled": true,
+          "source": "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+        },
+        "setup_mode": {
+          "available": true,
+          "enabled": false,
+          "source": "/sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+        },
+        "source": "linux_host_measurement_v1"
+      },
+      "boot_state": "LAWFUL_FULL",
+      "chain_hash": "8f6347c53c8d6a785ea0706ca247e462ef9c2c09b12566d5ccfe910a96ef9d12",
+      "enforced_pcrs": [
+        "0",
+        "1",
+        "4",
+        "7",
+        "8",
+        "9",
+        "11"
+      ],
+      "expected_chain_hash": "8f6347c53c8d6a785ea0706ca247e462ef9c2c09b12566d5ccfe910a96ef9d12",
+      "nonce_source": "verifier_supplied",
+      "pcr_evaluation": {
+        "advisory_mismatches": {},
+        "baseline_missing_enforced": [],
+        "baseline_pcrs": [
+          "0",
+          "1",
+          "4",
+          "7",
+          "8",
+          "9",
+          "11"
+        ],
+        "baseline_present": true,
+        "expired_candidates": [],
+        "failures": [],
+        "matched": "baseline",
+        "mismatches": {},
+        "missing_enforced_pcrs": [],
+        "policy": {
+          "advisory_pcrs": [
+            2,
+            3,
+            5,
+            6,
+            14
+          ],
+          "bank": "sha256",
+          "enforced_pcrs": [
+            0,
+            1,
+            4,
+            7,
+            8,
+            9,
+            11
+          ],
+          "policy_digest": "sha256:bc9f0a6ad8fb080fa4fd36caf50863952e0c21748e2379008c8d7425f7c2c024",
+          "policy_id": "gen16-pcr-0-1-4-7-8-9-11",
+          "pre_approved_candidates": [],
+          "selection": "sha256:0,1,2,3,4,5,6,7,8,9,11,14",
+          "source": "/home/byron/arda-lenovo-r13-gen16/pcr-policy.json",
+          "strict_baseline": true
+        },
+        "present_pcrs": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "11",
+          "14"
+        ]
+      },
+      "pcr_mismatches": {},
+      "pcr_selection": "sha256:0,1,2,3,4,5,6,7,8,9,11,14",
+      "present_pcrs": [
+        "0",
+        "1",
+        "11",
+        "14",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "quote_blob_hash": "e1402b77cec5099e27e5b3e85fed5fd91dfc332dbd6726ce803db2de698ca23b",
+      "signature_blob_hash": "bf635b999da860b8a9f0edaf58aeb66cbc4d42ae7647e5f67fa18648fe7d3f02",
+      "silicon_signed": true,
+      "software_state_binding": {
+        "available": true,
+        "bound": true,
+        "generation": 16,
+        "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+        "policy_generation": "ARDA-POLICY-V1@1.1.0"
+      },
+      "tpm_identity": {
+        "ak_certified_by_ek": true,
+        "ek_certificate_present": true,
+        "identity_chain_mode": "ek-certificate+createak",
+        "manufacturer": "Microsoft (MSFT)",
+        "manufacturer_rooted": true,
+        "present": true,
+        "trust_tier": "manufacturer-rooted"
+      },
+      "tpm_quote_verification": {
+        "ok": true,
+        "reasons": [
+          "no_verifier_quote_check"
+        ],
+        "source": "embedded_evidence",
+        "tool": "gen16.tpm_quote_verify",
+        "verified_by": "arda-acer-gen16-verifier"
+      }
+    },
+    "local_evidence_attached": true,
+    "manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+    "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+    "ok": true,
+    "pcr_policy": {
+      "advisory_pcrs": [
+        2,
+        3,
+        5,
+        6,
+        14
+      ],
+      "bank": "sha256",
+      "enforced_pcrs": [
+        0,
+        1,
+        4,
+        7,
+        8,
+        9,
+        11
+      ],
+      "policy_digest": "sha256:bc9f0a6ad8fb080fa4fd36caf50863952e0c21748e2379008c8d7425f7c2c024",
+      "policy_id": "gen16-pcr-0-1-4-7-8-9-11",
+      "pre_approved_candidates": [],
+      "selection": "sha256:0,1,2,3,4,5,6,7,8,9,11,14",
+      "source": "/home/byron/arda-lenovo-r13-gen16/pcr-policy.json",
+      "strict_baseline": true
+    },
+    "production_ready": true,
+    "proof_mode": {
+      "active": false,
+      "allow_attested_only_boot": false,
+      "allow_missing_boot_measurement_for_live_proof": false,
+      "require_nonlocal_attestation_signature": false,
+      "require_verifier_nonce": true
+    },
+    "timestamp": "2026-12-20T04:15:57.724255+00:00",
+    "verifier_checks": {
+      "ak_credential": {
+        "method": "makecredential/activatecredential+hmac(nonce||attest)",
+        "ok": true
+      },
+      "ek_chain": {
+        "anchor": "32ab5fe7cb4396659fcb621ca14c6fb8fc2420f64050637d77e45a86c5d3916e",
+        "chain_verified": true,
+        "checked_by": "verifier",
+        "ok": true,
+        "reason": "ok",
+        "spki_match": true
+      },
+      "failures": [],
+      "ignored_attester_inputs": [
+        "pcr_baseline",
+        "quote_verification"
+      ],
+      "pcr_baseline_source": "/home/byron/arda-lenovo-r13-gen16/approved-pcr-baseline.json",
+      "pcr_policy_source": "/home/byron/arda-lenovo-r13-gen16/pcr-policy.json",
+      "quote_check": {
+        "ak_name": "000b3fa97bde07cc552f562d0e683ecaadcb0ceb0f4579f9d657184b7f0e43741397",
+        "ak_public_format": "tpm2b_public",
+        "ak_spki_sha256": "1e4cab0f75ee10284a6b30477a9553d9a8754987372060c7892297355e8cd976",
+        "attest": {
+          "clock_info": {
+            "clock": 6128808991,
+            "reset_count": 126,
+            "restart_count": 0,
+            "safe": true
+          },
+          "extra_data": "2a8b1a931497a42f895572fb8c285c43",
+          "firmware_version": 1688867040199039,
+          "pcr_digest": "0170b0fa87903981623f2955346d395b2a1f2db77ab1df4bcb6e9aca85f16122",
+          "pcr_select": [
+            {
+              "alg": 11,
+              "bank": "sha256",
+              "pcrs": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                11,
+                14
+              ]
+            }
+          ],
+          "qualified_signer": "000bd830321f80062363dbf6d83713a3ef78d09eddf3c74acaf2e95defe57044b425"
+        },
+        "attest_sha256": "e1402b77cec5099e27e5b3e85fed5fd91dfc332dbd6726ce803db2de698ca23b",
+        "expected_pcr_digest": "0170b0fa87903981623f2955346d395b2a1f2db77ab1df4bcb6e9aca85f16122",
+        "expected_qualified_signer": "000bd830321f80062363dbf6d83713a3ef78d09eddf3c74acaf2e95defe57044b425",
+        "ok": true,
+        "qualified_signer_matches_ek_parent": true,
+        "reasons": [],
+        "signature_sha256": "bf635b999da860b8a9f0edaf58aeb66cbc4d42ae7647e5f67fa18648fe7d3f02",
+        "signature_valid": true,
+        "tool": "gen16.tpm_quote_verify"
+      },
+      "session": {
+        "ak_name": "000b3fa97bde07cc552f562d0e683ecaadcb0ceb0f4579f9d657184b7f0e43741397",
+        "nonce": "2a8b1a931497a42f895572fb8c285c43",
+        "session_id": "sess-b22d5e094c15f53c6ce75996dffd463c"
+      },
+      "verifier_id": "arda-acer-gen16-verifier"
+    }
+  },
+  "signed_verdict": {
+    "attestation_envelope_trust": {
+      "algorithm": "tpm-quote-manifest-v1",
+      "externally_verifiable": true,
+      "failure_reason": null,
+      "transparency_integrated": false,
+      "trust_mode": "manufacturer-rooted-quote",
+      "verification_mode": "tpm-quote-manifest-embedded",
+      "verified": true
+    },
+    "attestation_timestamp": "2026-12-20T04:15:57.665670+00:00",
+    "authorized_states": [
+      "observe",
+      "enforce",
+      "lockdown",
+      "rescue"
+    ],
+    "evidence_summary": {
+      "ak": {
+        "credential_activated": true,
+        "name": "000b3fa97bde07cc552f562d0e683ecaadcb0ceb0f4579f9d657184b7f0e43741397",
+        "public_sha256": "84e8e5257df11bbedeb4db9c333b938836a15819d458b997798dde2503139694",
+        "qualified_signer_matches_ek_parent": true,
+        "spki_sha256": "1e4cab0f75ee10284a6b30477a9553d9a8754987372060c7892297355e8cd976"
+      },
+      "boot": {
+        "boot_id": "c936fe08-7699-44ab-958e-26989d7c0979",
+        "tpm_reset_count": 126
+      },
+      "boot_state": "LAWFUL_FULL",
+      "chain_hash": "8f6347c53c8d6a785ea0706ca247e462ef9c2c09b12566d5ccfe910a96ef9d12",
+      "ek": {
+        "certificate_sha256": "9399b51e3fc78f071e1d1510297dbd0ad33288f6c8a409c796901e77b034c254",
+        "chain_checked_by": "verifier",
+        "chain_root": "32ab5fe7cb4396659fcb621ca14c6fb8fc2420f64050637d77e45a86c5d3916e",
+        "chain_verified": true,
+        "spki_sha256": "ea32377295f9867a4562d9c3972fd260669e40f86c64c822aa18dbd28f5a593c"
+      },
+      "pcr": {
+        "baseline_match": "baseline",
+        "enforced_pcrs": [
+          0,
+          1,
+          4,
+          7,
+          8,
+          9,
+          11
+        ],
+        "mismatched_pcrs": [],
+        "policy_digest": "sha256:bc9f0a6ad8fb080fa4fd36caf50863952e0c21748e2379008c8d7425f7c2c024",
+        "policy_id": "gen16-pcr-0-1-4-7-8-9-11",
+        "selection": "sha256:0,1,2,3,4,5,6,7,8,9,11,14",
+        "values": {
+          "0": "a1686da80a7d5df0d21fc98f7133241ed6b1c37ecd870bc901f0e3a91783effd",
+          "1": "218d0a95a020670107b4d49bd2605e572c246b328d10e7747e3d08649f5a2c18",
+          "11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+          "14": "3d5c1cc2d2904b0188da12088108f04bde7f318a0ec77b8aaceac2d35c0a9cfd",
+          "2": "40dd39b38cdcfde6e33606080df44e9054e322c83364f4c1c6f9002a663d13ae",
+          "3": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+          "4": "57e9c414dd1ee70e21adbbd6825c3c79a0ffc5db899dcfee36e7c95b76cedf98",
+          "5": "11b0d3bb446f3ba71de54cb6112410adc53c81cab3ca862480f80caa57fc98f5",
+          "6": "3d458cfe55cc03ea1f443f1562beec8df51c75e14a9fcf9a7234a13f198e7969",
+          "7": "c7ef23e209ab01a137b44fef055cb3f4fc5bb7e1773d5351f6e2f81b23536e76",
+          "8": "6290ed3745c6e19d6ec7f45e6e2f0194f0d0d3d7149369a76538ca6043a901b9",
+          "9": "d222c07a1fea05d7c542ae16357072abc6b6a29a38787b9a3b1bcc8d20a28438"
+        }
+      },
+      "quote": {
+        "attest_sha256": "e1402b77cec5099e27e5b3e85fed5fd91dfc332dbd6726ce803db2de698ca23b",
+        "firmware_version": 1688867040199039,
+        "nonce": "2a8b1a931497a42f895572fb8c285c43",
+        "nonce_issuer": "arda-acer-gen16-verifier",
+        "nonce_source": "verifier_supplied",
+        "pcr_blob_sha256": "4f5b7ba8d9f8ef2e33d237cf907ce2c382b106e7aef578f3b8b4ae037cafe52e",
+        "signature_sha256": "bf635b999da860b8a9f0edaf58aeb66cbc4d42ae7647e5f67fa18648fe7d3f02",
+        "tpm_reset_count": 126,
+        "tpm_restart_count": 0,
+        "verified": true,
+        "verified_by": "verifier"
+      },
+      "schema_version": "arda.phase4.evidence_summary.v1",
+      "software_state_binding": {
+        "bound": true,
+        "generation": 16,
+        "manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+        "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+        "policy_generation": "ARDA-POLICY-V1@1.1.0"
+      }
+    },
+    "externally_verifiable_attestation": true,
+    "failures": [],
+    "issued_at": "2026-12-20T04:15:57.725465+00:00",
+    "local_attestation_passed": true,
+    "manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+    "manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+    "ok": true,
+    "production_ready": true,
+    "request_digest": "sha256:a378fc9f81974c6669e466fdfcf6db8241611183c0c54a0176eea002fa06d9c5",
+    "request_digest_version": 2,
+    "schema_version": "arda.phase4.verifier_result.v2",
+    "signature": "ipWFs7HBRLSNPEBY7uUuTC6QfU4b8jZMn7EQ6UZNfaKgL3Gg67AJfVBo9qcJeBGlzKKpYjo+mxTkFGFSF25GBA==",
+    "signature_algorithm": "ed25519",
+    "tpm_identity": {
+      "ak_certified_by_ek": true,
+      "ek_certificate_present": true,
+      "identity_chain_mode": "ek-certificate+createak",
+      "manufacturer": "Microsoft (MSFT)",
+      "manufacturer_rooted": true,
+      "present": true,
+      "trust_tier": "manufacturer-rooted"
+    },
+    "verdict_id": "verdict-750d0db23edc4e0b84eae256b7edd9f9",
+    "verification_material": {
+      "key_id": "arda-lenovo-r13-20261015",
+      "public_key": "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQVRKZlJKeWc1SmZkNVd6emVSdWZsWkxjMUN6NTV0RFhCTGZFTWRuK3M0ZkE9Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo="
+    },
+    "verifier_id": "arda-phase4-remote-verifier"
+  },
+  "trust_summary": {
+    "attestation_envelope": {
+      "algorithm": "tpm-quote-manifest-v1",
+      "externally_verifiable": true,
+      "transparency_integrated": false,
+      "trust_mode": "manufacturer-rooted-quote",
+      "verification_mode": "tpm-quote-manifest-embedded"
+    },
+    "externally_verifiable_attestation": true,
+    "local_attestation_passed": true,
+    "production_ready": true,
+    "tpm_identity": {
+      "ak_certified_by_ek": true,
+      "ek_certificate_present": true,
+      "identity_chain_mode": "ek-certificate+createak",
+      "manufacturer": "Microsoft (MSFT)",
+      "manufacturer_rooted": true,
+      "present": true,
+      "trust_tier": "manufacturer-rooted"
+    }
+  },
+  "verifier": {
+    "service": "arda-phase4-remote-verifier",
+    "signed_verdicts_enabled": true,
+    "signer": {
+      "configured": true,
+      "enabled": true,
+      "error": null,
+      "key_id": "arda-lenovo-r13-20261015",
+      "public_key_b64": "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQVRKZlJKeWc1SmZkNVd6emVSdWZsWkxjMUN6NTV0RFhCTGZFTWRuK3M0ZkE9Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo="
+    },
+    "timestamp": "2026-12-20T04:15:57.725722+00:00",
+    "verifier_id": "arda-phase4-remote-verifier"
+  }
+}

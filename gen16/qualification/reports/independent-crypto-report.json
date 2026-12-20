@@ -1,0 +1,985 @@
+{
+  "attestation": {
+    "checks": {
+      "02_pcr_values_json_contains_quoted_pcrs": true,
+      "ak_is_restricted_signing_key": true,
+      "ak_name_matches_bundle": true,
+      "ak_public_sha256_matches_identity": true,
+      "attest_extradata_equals_nonce": true,
+      "attest_magic_and_quote_type": true,
+      "attest_pcr_selection_sha256_expected_set": true,
+      "ek_cert_sha256_matches_bundle": true,
+      "ek_cert_spki_matches_bundle": true,
+      "ek_chain_all_certs_within_validity": true,
+      "ek_chain_independent_signature_walk_to_pinned_root": true,
+      "ek_chain_intermediates_are_cas": true,
+      "ek_chain_openssl_verify_to_pinned_root": true,
+      "embedded_pcr_blob_sha256_matches_file_hashes": true,
+      "embedded_quote_blob_sha256_matches_file_hashes": true,
+      "embedded_signature_blob_sha256_matches_file_hashes": true,
+      "nonce_consistent_across_bundle_nonce_file_metadata": true,
+      "openssl_verify_ek_without_intermediates_fails": true,
+      "pcr_blob_digest_count_matches_selection": true,
+      "pcr_blob_selection_matches_attest": true,
+      "pcr_blob_values_equal_pcr_values_json": true,
+      "pcr_digest_recomputed_from_pcr_blob_matches_attest": true,
+      "pcr_digest_recomputed_from_pcr_values_matches_attest": true,
+      "pluton_root_pinned_sha256": true,
+      "quote_signature_cryptography_rsassa_sha256": true,
+      "quote_signature_openssl_rsassa_sha256": true,
+      "tpm2_checkquote_rejects_wrong_nonce": true,
+      "tpm2_checkquote_with_nonce": true
+    },
+    "details": {
+      "ak_name": "000bd749c7dc06ae7316ceef3b4eea9baca290714182953313c7f2dfaa92127f3e4a",
+      "ek_chain": [
+        {
+          "issuer": "CN=02210BE837ACADE766EB3FEACF82620B00,OU=DEVICE EKICA DFID0001,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US",
+          "sha256": "9399b51e3fc78f071e1d1510297dbd0ad33288f6c8a409c796901e77b034c254",
+          "subject": "CN=PlutonId 04210BE837ACADE766EB3FEACF82620B00,OU=6.4.1.383,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US"
+        },
+        {
+          "issuer": "CN=Pluton Factory DEVICE EK ICA DFID0001,O=Advanced Micro Devices Inc.,L=Santa Clara,ST=California,C=US",
+          "sha256": "fd919258424f782c02e2e990a9ed4d4f1fb300210da6f6e926bbd4471719551e",
+          "subject": "CN=02210BE837ACADE766EB3FEACF82620B00,OU=DEVICE EKICA DFID0001,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US"
+        },
+        {
+          "issuer": "CN=Microsoft Pluton Policy CA A,O=Microsoft Corporation,C=US",
+          "sha256": "fb05677845426c8a2bc6350433693d3f60fdf23ee974b1c15fa267c36e9b00fc",
+          "subject": "CN=Pluton Factory DEVICE EK ICA DFID0001,O=Advanced Micro Devices Inc.,L=Santa Clara,ST=California,C=US"
+        },
+        {
+          "issuer": "CN=Microsoft Pluton Root CA 2021,O=Microsoft Corporation,C=US",
+          "sha256": "ef3a5645e85c87823443194f5205ac590ea9d6b9b9ce06587491f95635f0ee59",
+          "subject": "CN=Microsoft Pluton Policy CA A,O=Microsoft Corporation,C=US"
+        },
+        {
+          "issuer": "CN=Microsoft Pluton Root CA 2021,O=Microsoft Corporation,C=US",
+          "sha256": "32ab5fe7cb4396659fcb621ca14c6fb8fc2420f64050637d77e45a86c5d3916e",
+          "subject": "CN=Microsoft Pluton Root CA 2021,O=Microsoft Corporation,C=US"
+        }
+      ],
+      "openssl_quote_verify": "Verified OK",
+      "openssl_verify_ek": "/tmp/tmp1v10m_ag/leaf.der: OK",
+      "pcr_blob_sha256": "4f5b7ba8d9f8ef2e33d237cf907ce2c382b106e7aef578f3b8b4ae037cafe52e",
+      "pcr_digest_attest": "0170b0fa87903981623f2955346d395b2a1f2db77ab1df4bcb6e9aca85f16122",
+      "pcr_digest_from_blob": "0170b0fa87903981623f2955346d395b2a1f2db77ab1df4bcb6e9aca85f16122",
+      "pcr_digest_from_values": "0170b0fa87903981623f2955346d395b2a1f2db77ab1df4bcb6e9aca85f16122",
+      "pluton_root_der_sha256": "32ab5fe7cb4396659fcb621ca14c6fb8fc2420f64050637d77e45a86c5d3916e",
+      "qualified_signer": "000bf328cfae3b7f3a6611c3127f6c99b1078b471d8d6af611b5dbc905222d774db0",
+      "quote_blob_sha256": "ad57beac62875f2dfc75589931f8de79677a399f0d78adf166eabfbb31864f57",
+      "signature_blob_sha256": "ae65a492edc98db0174a2e2f80363efa25c0bb62ed4bb430aeef6c4efd7029ab",
+      "tpm2_checkquote": {
+        "rc": 0,
+        "stderr": ""
+      },
+      "tpm2_checkquote_wrong_nonce": {
+        "rc": 1,
+        "stderr": "ERROR: Error validating nonce from quote\nERROR: Verify signature failed!\nERROR: Unable to run tpm2_checkquote"
+      },
+      "tpms_attest": {
+        "clock": 6129417027,
+        "extra_data": "625aeced9696948a6cdbfd4626f2b38f",
+        "firmware_version": 1688867040199039,
+        "magic": "0xff544347",
+        "pcr_digest": "0170b0fa87903981623f2955346d395b2a1f2db77ab1df4bcb6e9aca85f16122",
+        "pcr_selections": [
+          {
+            "alg": 11,
+            "pcrs": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              11,
+              14
+            ],
+            "select_hex": "ff4b00",
+            "sizeof_select": 3
+          }
+        ],
+        "qualified_signer": "000bf328cfae3b7f3a6611c3127f6c99b1078b471d8d6af611b5dbc905222d774db0",
+        "reset_count": 126,
+        "restart_count": 0,
+        "safe": 1,
+        "type": "0x8018"
+      }
+    },
+    "ok": true
+  },
+  "boot_id": "c936fe08-7699-44ab-958e-26989d7c0979",
+  "boot_transparency_rekor_v2": {
+    "checks": {
+      "artifact_public_commitment_bytes_equal_reconstruction": true,
+      "bundle_media_type_v0_3": true,
+      "bundle_message_digest_is_public_commitment_sha256": true,
+      "checkpoint_log_signature_ed25519_verifies": true,
+      "checkpoint_origin_matches_log": true,
+      "checkpoint_tree_size_and_root_match_inclusion_proof": true,
+      "commitment_boot_id_matches_receipt": true,
+      "commitment_canonical_sha256_matches_receipt": true,
+      "commitment_sha256_matches_expected_pin": true,
+      "embedded_sct_verifies_against_trusted_ct_log": true,
+      "exactly_one_tlog_entry": true,
+      "fulcio_chain_openssl_verify": true,
+      "fulcio_intermediate_issued_by_trusted_root": true,
+      "fulcio_leaf_issued_by_trusted_intermediate": true,
+      "fulcio_leaf_issuer_is_github_actions": true,
+      "fulcio_leaf_san_is_expected_workflow_identity": true,
+      "fulcio_leaf_short_lived_10min": true,
+      "fulcio_leaf_signature_over_public_commitment": true,
+      "hashedrekord_certificate_equals_bundle_certificate": true,
+      "hashedrekord_data_digest_equals_public_commitment_sha256": true,
+      "hashedrekord_signature_equals_bundle_signature": true,
+      "hashedrekord_signature_verifies": true,
+      "rfc3161_timestamp_verifies": true,
+      "rfc6962_merkle_inclusion_proof_verifies": true,
+      "tlog_entry_log_index_matches_proof_and_receipt": true,
+      "tlog_kind_hashedrekord_0_0_2": true,
+      "tlog_logid_in_trusted_root": true,
+      "trusted_root_pinned_sha256": true
+    },
+    "details": {
+      "checkpoint_log_key_hint": "cf119915",
+      "checkpoint_signed_text": "log2025-1.rekor.sigstore.dev\n319617587\nkHrf+r5p3ZHZA7u042Rb7OuVcBETjcL4dBruSjMiudQ=\n",
+      "checkpoint_witness_cosignatures_present_not_verified": [
+        "witness.navigli.sunlight.geomys.org",
+        "witness.stagemole.eu",
+        "krabbel.ct.ipng.ch",
+        "staging.witness.transparency.goog/ring-any-bells"
+      ],
+      "commitment_sha256": "3643f6b0fcab7fbc8d36ce8ff711b8762b70db354d070f6728a23e8f55951a66",
+      "fulcio_leaf": {
+        "issuer": "CN=sigstore-intermediate,O=sigstore.dev",
+        "not_after": "2026-12-20T03:50:08+00:00",
+        "not_before": "2026-12-20T03:40:08+00:00",
+        "oidc_issuer": "https://token.actions.githubusercontent.com",
+        "san": [
+          "https://github.com/Byron2306/arda-pq-witnesses/.github/workflows/arda-rekor-commitment.yml@refs/heads/main"
+        ],
+        "sha256": "35412c0fc694dbe52a384c57913545ae2e4117a874a4e2d9d18c7246b269ed61",
+        "signature_algorithm": "ecdsa-with-SHA384",
+        "subject": "(empty)"
+      },
+      "inclusion_proof": {
+        "leaf_hash_hex": "b0a79b555d2772f089a0cf3e489ba23ae58115fb23b504c336fa030303e7f2d1",
+        "log_index": 319617239,
+        "proof_hashes": 20,
+        "root_hash_b64": "kHrf+r5p3ZHZA7u042Rb7OuVcBETjcL4dBruSjMiudQ=",
+        "tree_size": 319617587
+      },
+      "log": {
+        "base_url": "https://log2025-1.rekor.sigstore.dev",
+        "key_details": "PKIX_ED25519",
+        "log_id_b64": "zxGZFVvd0FEmjR8WrFwMdcAJ9vtaY/QXf44Y1wUeP6A="
+      },
+      "openssl_verify_fulcio": "/tmp/tmpfcsr8cla/l.pem: OK (verified at -attime 2026-12-20T03:40:09+00:00 because the Fulcio leaf is short-lived)",
+      "public_commitment_reconstructed": "{\"certificate_sha256\":\"3643f6b0fcab7fbc8d36ce8ff711b8762b70db354d070f6728a23e8f55951a66\",\"schema\":\"arda.pq.public_commitment.v1\"}",
+      "public_commitment_sha256": "00c7735059ff992ea47fda467d96abc564cb13a42cae4f7bec4c7e72043773fa",
+      "rfc3161": {
+        "tokens": [
+          {
+            "cms_signature_valid": true,
+            "gen_time": "20261220034008Z",
+            "imprint_matches_bundle_signature": true,
+            "response_status_granted": true,
+            "signed_attrs_message_digest_matches": true,
+            "tsa_chain": [
+              "CN=sigstore-tsa,O=sigstore.dev",
+              "CN=sigstore-tsa-selfsigned,O=sigstore.dev"
+            ],
+            "tsa_chain_to_trusted_root": true
+          }
+        ],
+        "verified": true
+      },
+      "rfc3161_timestamps_present": 1,
+      "sct": {
+        "ct_log": "https://ctfe.sigstore.dev/2022",
+        "log_id": "dd3d306ac6c7113263191e1c99673702a24a5eb8de3cadff878a72802f29ee8e",
+        "sct_timestamp": "2026-12-20T03:40:08.449000",
+        "verified": true
+      },
+      "signature_covers": "public-commitment.json wrapper {certificate_sha256, schema}"
+    },
+    "ok": true
+  },
+  "environment": {
+    "cryptography": "43.0.0",
+    "hostname": "debian",
+    "openssl": "OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)",
+    "platform": "Linux-6.12.111-valinor-x86_64-with-glibc2.41",
+    "python": "3.13.5",
+    "tpm2_checkquote": "tool=\"tpm2_checkquote\" version=\"5.7\" tctis=\"libtss2-tctildr\" tcti-default=tcti-device"
+  },
+  "generated_at": "2026-12-20T04:28:08Z",
+  "inputs": {
+    "attestation_bundle_sha256": "34db07ff6a4ad425a7618b2bc77da5aef246b074b7d136b231cb7b9680b3102f",
+    "attestation_dir": {
+      "path": "/var/lib/arda/attestation/latest",
+      "sha256": null
+    },
+    "transparency": {
+      "path": "/var/lib/arda/transparency/boot-c936fe08-7699-44ab-958e-26989d7c0979.json",
+      "sha256": "13c590410162bd56579a381f7e8eedffb8ab12a618770ffb2a7cdf8585648c77"
+    },
+    "verdict": {
+      "path": "/var/lib/arda/verifier/latest-verdict.json",
+      "sha256": "31b7c0696940ab280eb59d2f312f3fa2fc683c0435f8365f53958c678fef22ad"
+    },
+    "verifier_pub": {
+      "path": "/etc/arda/verifier/verifier-key.pub.pem",
+      "sha256": "f962e15b9bb71b1d578d3828bbd9185c8434912c95897b8bd45857db5e5312f0"
+    }
+  },
+  "negative_and_fuzz": {
+    "cases": [
+      {
+        "case": "verdict_flipped_signature_byte",
+        "error": null,
+        "expected_failing_checks": [
+          "ed25519_signature_valid_against_pinned_key"
+        ],
+        "failed_checks": [
+          "ed25519_signature_valid_against_pinned_key"
+        ],
+        "rejected": true,
+        "target": "signed_verdict"
+      },
+      {
+        "case": "verdict_production_ready_flipped_after_signing",
+        "error": null,
+        "expected_failing_checks": [
+          "ed25519_signature_valid_against_pinned_key"
+        ],
+        "failed_checks": [
+          "ed25519_signature_valid_against_pinned_key",
+          "request_digest_v2_recomputed_matches",
+          "signed_verdict_ok_and_production_ready",
+          "unsigned_gate_copy_consistent_with_signed_verdict"
+        ],
+        "rejected": true,
+        "target": "signed_verdict"
+      },
+      {
+        "case": "verdict_evidence_summary_tampered",
+        "error": null,
+        "expected_failing_checks": [
+          "ed25519_signature_valid_against_pinned_key"
+        ],
+        "failed_checks": [
+          "chain_hash_matches_local_evidence",
+          "ed25519_signature_valid_against_pinned_key",
+          "request_digest_v2_recomputed_matches"
+        ],
+        "rejected": true,
+        "target": "signed_verdict"
+      },
+      {
+        "case": "verdict_request_digest_tampered",
+        "error": null,
+        "expected_failing_checks": [
+          "ed25519_signature_valid_against_pinned_key"
+        ],
+        "failed_checks": [
+          "ed25519_signature_valid_against_pinned_key",
+          "request_digest_v2_recomputed_matches"
+        ],
+        "rejected": true,
+        "target": "signed_verdict"
+      },
+      {
+        "case": "verdict_wrong_pinned_public_key",
+        "error": null,
+        "expected_failing_checks": [
+          "pinned_key_file_sha256_matches_pin",
+          "ed25519_signature_valid_against_pinned_key"
+        ],
+        "failed_checks": [
+          "ed25519_signature_valid_against_pinned_key",
+          "embedded_public_key_equals_pinned_key",
+          "pinned_key_file_sha256_matches_pin"
+        ],
+        "rejected": true,
+        "target": "signed_verdict"
+      },
+      {
+        "case": "verdict_embedded_key_substituted",
+        "error": null,
+        "expected_failing_checks": [
+          "embedded_public_key_equals_pinned_key"
+        ],
+        "failed_checks": [
+          "embedded_public_key_equals_pinned_key"
+        ],
+        "rejected": true,
+        "target": "signed_verdict"
+      },
+      {
+        "case": "quote_flipped_signature_byte",
+        "error": null,
+        "expected_failing_checks": [
+          "quote_signature_openssl_rsassa_sha256"
+        ],
+        "failed_checks": [
+          "embedded_signature_blob_sha256_matches_file_hashes",
+          "quote_signature_cryptography_rsassa_sha256",
+          "quote_signature_openssl_rsassa_sha256",
+          "tpm2_checkquote_with_nonce"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "quote_flipped_attest_byte",
+        "error": null,
+        "expected_failing_checks": [
+          "quote_signature_openssl_rsassa_sha256"
+        ],
+        "failed_checks": [
+          "embedded_quote_blob_sha256_matches_file_hashes",
+          "quote_signature_cryptography_rsassa_sha256",
+          "quote_signature_openssl_rsassa_sha256",
+          "tpm2_checkquote_with_nonce"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "quote_wrong_nonce",
+        "error": null,
+        "expected_failing_checks": [
+          "attest_extradata_equals_nonce"
+        ],
+        "failed_checks": [
+          "attest_extradata_equals_nonce",
+          "tpm2_checkquote_with_nonce"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "quote_wrong_pcr_digest_in_pcr_blob",
+        "error": null,
+        "expected_failing_checks": [
+          "pcr_digest_recomputed_from_pcr_blob_matches_attest"
+        ],
+        "failed_checks": [
+          "embedded_pcr_blob_sha256_matches_file_hashes",
+          "pcr_blob_values_equal_pcr_values_json",
+          "pcr_digest_recomputed_from_pcr_blob_matches_attest",
+          "tpm2_checkquote_with_nonce"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "quote_wrong_pcr_value_in_json",
+        "error": null,
+        "expected_failing_checks": [
+          "pcr_digest_recomputed_from_pcr_values_matches_attest"
+        ],
+        "failed_checks": [
+          "02_pcr_values_json_contains_quoted_pcrs",
+          "pcr_blob_values_equal_pcr_values_json",
+          "pcr_digest_recomputed_from_pcr_values_matches_attest"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "ek_cert_tampered_signature_byte",
+        "error": null,
+        "expected_failing_checks": [
+          "ek_chain_openssl_verify_to_pinned_root"
+        ],
+        "failed_checks": [
+          "ek_cert_sha256_matches_bundle",
+          "ek_chain_independent_signature_walk_to_pinned_root",
+          "ek_chain_openssl_verify_to_pinned_root"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "ek_intermediate_tampered",
+        "error": null,
+        "expected_failing_checks": [
+          "ek_chain_openssl_verify_to_pinned_root"
+        ],
+        "failed_checks": [
+          "ek_chain_independent_signature_walk_to_pinned_root",
+          "ek_chain_openssl_verify_to_pinned_root"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "ak_public_tampered",
+        "error": null,
+        "expected_failing_checks": [
+          "quote_signature_openssl_rsassa_sha256"
+        ],
+        "failed_checks": [
+          "ak_name_matches_bundle",
+          "ak_public_sha256_matches_identity",
+          "quote_signature_cryptography_rsassa_sha256",
+          "quote_signature_openssl_rsassa_sha256",
+          "tpm2_checkquote_with_nonce"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "ek_chain_wrong_trust_anchor",
+        "error": null,
+        "expected_failing_checks": [
+          "pluton_root_pinned_sha256",
+          "ek_chain_openssl_verify_to_pinned_root"
+        ],
+        "failed_checks": [
+          "ek_chain_independent_signature_walk_to_pinned_root",
+          "ek_chain_openssl_verify_to_pinned_root",
+          "pluton_root_pinned_sha256"
+        ],
+        "rejected": true,
+        "target": "attestation"
+      },
+      {
+        "case": "rekor_tampered_merkle_proof_hash",
+        "error": null,
+        "expected_failing_checks": [
+          "rfc6962_merkle_inclusion_proof_verifies"
+        ],
+        "failed_checks": [
+          "rfc6962_merkle_inclusion_proof_verifies"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_tampered_checkpoint_root",
+        "error": null,
+        "expected_failing_checks": [
+          "rfc6962_merkle_inclusion_proof_verifies",
+          "checkpoint_log_signature_ed25519_verifies"
+        ],
+        "failed_checks": [
+          "checkpoint_log_signature_ed25519_verifies",
+          "rfc6962_merkle_inclusion_proof_verifies"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_tampered_checkpoint_signature",
+        "error": null,
+        "expected_failing_checks": [
+          "checkpoint_log_signature_ed25519_verifies"
+        ],
+        "failed_checks": [
+          "checkpoint_log_signature_ed25519_verifies"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_wrong_commitment_digest",
+        "error": null,
+        "expected_failing_checks": [
+          "commitment_canonical_sha256_matches_receipt"
+        ],
+        "failed_checks": [
+          "bundle_message_digest_is_public_commitment_sha256",
+          "commitment_canonical_sha256_matches_receipt",
+          "commitment_sha256_matches_expected_pin",
+          "fulcio_leaf_signature_over_public_commitment",
+          "hashedrekord_data_digest_equals_public_commitment_sha256",
+          "hashedrekord_signature_verifies"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_commitment_changed_and_digest_recomputed",
+        "error": null,
+        "expected_failing_checks": [
+          "commitment_sha256_matches_expected_pin",
+          "bundle_message_digest_is_public_commitment_sha256"
+        ],
+        "failed_checks": [
+          "bundle_message_digest_is_public_commitment_sha256",
+          "commitment_sha256_matches_expected_pin",
+          "fulcio_leaf_signature_over_public_commitment",
+          "hashedrekord_data_digest_equals_public_commitment_sha256",
+          "hashedrekord_signature_verifies"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_flipped_fulcio_signature_byte",
+        "error": null,
+        "expected_failing_checks": [
+          "fulcio_leaf_signature_over_public_commitment"
+        ],
+        "failed_checks": [
+          "fulcio_leaf_signature_over_public_commitment",
+          "hashedrekord_signature_equals_bundle_signature",
+          "rfc3161_timestamp_verifies"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_tampered_fulcio_leaf_cert",
+        "error": null,
+        "expected_failing_checks": [
+          "fulcio_leaf_issued_by_trusted_intermediate"
+        ],
+        "failed_checks": [
+          "fulcio_chain_openssl_verify",
+          "fulcio_leaf_issued_by_trusted_intermediate",
+          "hashedrekord_certificate_equals_bundle_certificate"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_hashedrekord_body_digest_changed",
+        "error": null,
+        "expected_failing_checks": [
+          "hashedrekord_data_digest_equals_public_commitment_sha256",
+          "rfc6962_merkle_inclusion_proof_verifies"
+        ],
+        "failed_checks": [
+          "hashedrekord_data_digest_equals_public_commitment_sha256",
+          "rfc6962_merkle_inclusion_proof_verifies"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_wrong_log_index",
+        "error": null,
+        "expected_failing_checks": [
+          "rfc6962_merkle_inclusion_proof_verifies"
+        ],
+        "failed_checks": [
+          "rfc6962_merkle_inclusion_proof_verifies",
+          "tlog_entry_log_index_matches_proof_and_receipt"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "rekor_tampered_trusted_root",
+        "error": "JSONDecodeError: Expecting ',' delimiter: line 125 column 4 (char 6784)",
+        "expected_failing_checks": [
+          "trusted_root_pinned_sha256"
+        ],
+        "failed_checks": [
+          "exception"
+        ],
+        "rejected": true,
+        "target": "boot_transparency"
+      },
+      {
+        "case": "tuf_tampered_trusted_root",
+        "error": null,
+        "expected_failing_checks": [
+          "sigstore_trusted_root_pinned_sha256"
+        ],
+        "failed_checks": [
+          "sigstore_trusted_root_pinned_sha256",
+          "tuf_targets_trusted_root_sha256_matches"
+        ],
+        "rejected": true,
+        "target": "sigstore_tuf"
+      },
+      {
+        "case": "tuf_tampered_targets_metadata",
+        "error": null,
+        "expected_failing_checks": [
+          "tuf_targets_signature_threshold"
+        ],
+        "failed_checks": [
+          "tuf_targets_signature_threshold",
+          "tuf_targets_trusted_root_sha256_matches"
+        ],
+        "rejected": true,
+        "target": "sigstore_tuf"
+      }
+    ],
+    "fuzz": {
+      "accepted": 0,
+      "log": [
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 0
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 1
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_sig",
+          "round": 2
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 3
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 4
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_body",
+          "round": 5
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 6
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 7
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_sig",
+          "round": 8
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 9
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_quote_blob_b64",
+          "round": 10
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_proof",
+          "round": 11
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 12
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_quote_blob_b64",
+          "round": 13
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_sig",
+          "round": 14
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 15
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 16
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_sig",
+          "round": 17
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 18
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 19
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_proof",
+          "round": 20
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 21
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 22
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_sig",
+          "round": 23
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 24
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_quote_blob_b64",
+          "round": 25
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_sig",
+          "round": 26
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 27
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 28
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_body",
+          "round": 29
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 30
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_signature_blob_b64",
+          "round": 31
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_proof",
+          "round": 32
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 33
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_quote_blob_b64",
+          "round": 34
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_body",
+          "round": 35
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 36
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_quote_quote_blob_b64",
+          "round": 37
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_rekor_sig",
+          "round": 38
+        },
+        {
+          "accepted": false,
+          "mutation": "fuzz_verdict_signature_bitflip",
+          "round": 39
+        }
+      ],
+      "rounds": 40,
+      "seed": 20261220
+    },
+    "named_cases": 27,
+    "named_rejected": 27,
+    "ok": true
+  },
+  "network": "none",
+  "overall_ok": true,
+  "primitives": {
+    "checks": {
+      "ed25519_test1_tampered_rejected": true,
+      "ed25519_test1_valid": true,
+      "ed25519_test2_tampered_rejected": true,
+      "ed25519_test2_valid": true,
+      "ed25519_test3_tampered_rejected": true,
+      "ed25519_test3_valid": true,
+      "slh_dsa_sha2_192s_keygen": true,
+      "slh_dsa_sha2_192s_sign": true,
+      "slh_dsa_sha2_192s_tampered_message_rejected": true,
+      "slh_dsa_sha2_192s_tampered_signature_rejected": true,
+      "slh_dsa_sha2_192s_verify": true
+    },
+    "details": {
+      "rfc8032": [
+        {
+          "cryptography_verify": true,
+          "openssl_verify": "not supported: openssl pkeyutl rejects zero-length input",
+          "seed_derives_public_key": true,
+          "signature_reproduced": true,
+          "tampered_signature_rejected_cryptography": true,
+          "tampered_signature_rejected_openssl": true,
+          "vector": "RFC8032 TEST 1 (empty message)"
+        },
+        {
+          "cryptography_verify": true,
+          "openssl_verify": true,
+          "seed_derives_public_key": true,
+          "signature_reproduced": true,
+          "tampered_signature_rejected_cryptography": true,
+          "tampered_signature_rejected_openssl": true,
+          "vector": "RFC8032 TEST 2 (1-byte message)"
+        },
+        {
+          "cryptography_verify": true,
+          "openssl_verify": true,
+          "seed_derives_public_key": true,
+          "signature_reproduced": true,
+          "tampered_signature_rejected_cryptography": true,
+          "tampered_signature_rejected_openssl": true,
+          "vector": "RFC8032 TEST 3 (2-byte message)"
+        }
+      ],
+      "slh_dsa": {
+        "algorithm": "SLH-DSA-SHA2-192s",
+        "note": "ephemeral test key generated in a temporary directory and deleted",
+        "public_key_der_bytes": 66,
+        "signature_bytes": 16224,
+        "tampered_message_output": "40D76349857F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:../crypto/evp/m_sigver.c:781:SLH-DSA-SHA2-192s digest_verify:OpenSSL SLH-DSA-SHA2-192s implementation",
+        "tampered_signature_output": "40B7654C377F0000:error:030000EA:digital envelope routines:EVP_DigestVerify:provider signature failure:../crypto/evp/m_sigver.c:781:SLH-DSA-SHA2-192s digest_verify:OpenSSL SLH-DSA-SHA2-192s implementation",
+        "verify_output": "Signature Verified Successfully"
+      }
+    },
+    "ok": true
+  },
+  "schema": "arda.gen16.independent_crypto_report.v1",
+  "signed_verdict": {
+    "checks": {
+      "chain_hash_matches_local_evidence": true,
+      "ed25519_signature_valid_against_pinned_key": true,
+      "embedded_public_key_equals_pinned_key": true,
+      "key_id_matches_pin": true,
+      "pinned_key_file_sha256_matches_pin": true,
+      "request_digest_v2_recomputed_matches": true,
+      "request_digest_version_2": true,
+      "signature_algorithm_ed25519": true,
+      "signed_boot_id_matches_bundle": true,
+      "signed_chain_hash_matches_bundle": true,
+      "signed_ek_cert_sha256_matches_bundle": true,
+      "signed_nonce_matches_bundle": true,
+      "signed_quote_attest_sha256_matches_bundle": true,
+      "signed_quote_pcr_blob_sha256_matches_bundle": true,
+      "signed_quote_signature_sha256_matches_bundle": true,
+      "signed_verdict_ok_and_production_ready": true,
+      "unsigned_gate_copy_consistent_with_signed_verdict": true
+    },
+    "details": {
+      "issued_at": "2026-12-20T04:26:05.788697+00:00",
+      "request_digest_recomputed": "sha256:09fac00afad3d58d404296b3fa83bf58ab99377d5f9348163763109d7c83de47",
+      "request_digest_stored": "sha256:09fac00afad3d58d404296b3fa83bf58ab99377d5f9348163763109d7c83de47",
+      "signed_bytes_sha256": "0da1acf98a8f8b64bb733facfdcb18b1b97c7678afec1a563a67b81bb9c64fc6",
+      "verdict_id": "verdict-60499ca7039d4017861c2e0f94be7e18"
+    },
+    "ok": true
+  },
+  "sigstore_tuf_chain": {
+    "checks": {
+      "sigstore_trusted_root_pinned_sha256": true,
+      "tuf_root15_self_signed_threshold": true,
+      "tuf_root16_not_expired": true,
+      "tuf_root16_self_signed_threshold": true,
+      "tuf_root16_signed_by_root15_threshold": true,
+      "tuf_root_versions_consecutive": true,
+      "tuf_snapshot_references_targets_version": true,
+      "tuf_snapshot_signature": true,
+      "tuf_targets_not_expired": true,
+      "tuf_targets_signature_threshold": true,
+      "tuf_targets_trusted_root_sha256_matches": true,
+      "tuf_timestamp_references_snapshot_version": true,
+      "tuf_timestamp_signature": true
+    },
+    "details": {
+      "note": "snapshot/timestamp expiry is not enforced: they are a point-in-time capture used to authenticate trusted_root.json, whose hash is pinned",
+      "root15_expires": "2026-11-20T13:58:18Z",
+      "root16_expires": "2027-04-22T19:27:31Z",
+      "snapshot_expires": "2036-10-04T08:51:19Z",
+      "targets_expires": "2036-05-09T09:00:52Z",
+      "timestamp_expires": "2026-12-27T01:19:25Z",
+      "trusted_root_sha256": "6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66"
+    },
+    "ok": true
+  },
+  "spend": {
+    "cloudflare_leaves": 0,
+    "rekor_entries": 0,
+    "workflow_dispatches": 0
+  },
+  "summary": {
+    "attestation": {
+      "checks": 28,
+      "ok": true,
+      "passed": 28
+    },
+    "boot_transparency_rekor_v2": {
+      "checks": 28,
+      "ok": true,
+      "passed": 28
+    },
+    "negative_and_fuzz": {
+      "fuzz_accepted": 0,
+      "fuzz_rounds": 40,
+      "named_cases": 27,
+      "named_rejected": 27,
+      "ok": true
+    },
+    "primitives": {
+      "checks": 11,
+      "ok": true,
+      "passed": 11
+    },
+    "signed_verdict": {
+      "checks": 17,
+      "ok": true,
+      "passed": 17
+    },
+    "sigstore_tuf_chain": {
+      "checks": 13,
+      "ok": true,
+      "passed": 13
+    }
+  }
+}
