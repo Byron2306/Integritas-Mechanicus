@@ -1,0 +1,14 @@
+{
+  "enforce_on_foedus_refresh": true,
+  "enforce_on_grade": true,
+  "fail_closed": true,
+  "max_vote_age_s": 900,
+  "min_approvals": 2,
+  "min_distinct_domains": 2,
+  "mode": "mandatory",
+  "pinned_policy_id": "arda-gen16-quorum-routine-v2-acer0502",
+  "pinned_policy_sha256": "8daeb859375a105b36423ab4b152c03a84fa54ece65ab14239445c19b54ddeff",
+  "require_boot_id_match": true,
+  "required_tier": "routine",
+  "schema": "arda.quorum.enforcement_config.v1"
+}

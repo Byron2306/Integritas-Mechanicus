@@ -1,0 +1,43 @@
+name: ARDA Gen17 Mandatory Quorum Enforcement
+
+on:
+  push:
+    branches:
+      - foedus-gen16-sophia-enrolment
+      - "foedus-gen17-*"
+      - "gen17-*"
+  pull_request:
+    branches:
+      - foedus-gen16-sophia-enrolment
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  mandatory-quorum-enforcement:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install cryptography
+        run: python3 -m pip install --upgrade cryptography
+
+      - name: Run 10-scenario controlled failure-mode proof harness
+        run: |
+          python3 gen17/quorum-enforcement/prove_mandatory_enforcement.py \
+            --out /tmp/mandatory-quorum-proof.json
+
+      - name: Run mandatory quorum enforcement unit tests
+        run: python3 -m unittest discover -s gen17/quorum-enforcement -p "test_*.py" -v
+
+      - name: Run repository secret scan on gen17/quorum-enforcement
+        run: |
+          find gen17/quorum-enforcement -type f ! -path "*/__pycache__/*" \
+            -exec python3 gen16/attestation/tools/secret_scan.py {} +

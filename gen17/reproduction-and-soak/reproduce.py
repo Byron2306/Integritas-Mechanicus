@@ -259,6 +259,28 @@ def check_soak_and_multiboot(
     }
 
 
+
+def check_mandatory_quorum_enforcement(repo: Path) -> Dict[str, Any]:
+    qdir = repo / "gen17" / "quorum-enforcement"
+    harness = qdir / "prove_mandatory_enforcement.py"
+    if not harness.is_file():
+        return {"name": "mandatory_quorum_enforcement", "status": "skipped_missing", "ok": True}
+    r1 = run_cmd([sys.executable, str(harness)], cwd=repo, timeout=120)
+    r2 = run_cmd(
+        [sys.executable, "-m", "unittest", "discover", "-s", str(qdir), "-p", "test_*.py", "-q"],
+        cwd=repo,
+        timeout=120,
+    )
+    ok = r1["ok"] and r2["ok"]
+    return {
+        "name": "mandatory_quorum_enforcement",
+        "status": "pass" if ok else "fail",
+        "ok": ok,
+        "proof_rc": r1["returncode"],
+        "unittest_rc": r2["returncode"],
+        "tail": r2["tail"] if not r2["ok"] else r1["tail"],
+    }
+
 def check_secret_scan(repo: Path) -> Dict[str, Any]:
     scanner = repo / "gen16" / "attestation" / "tools" / "secret_scan.py"
     if not scanner.is_file():
@@ -360,6 +382,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             require_soak_target=args.require_soak_target,
             ledger_override=args.ledger,
         ),
+        check_mandatory_quorum_enforcement(REPO_ROOT),
         check_secret_scan(REPO_ROOT),
     ]
 
