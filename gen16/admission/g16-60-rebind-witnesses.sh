@@ -87,20 +87,23 @@ git -c user.name=Byron2306 -c user.email=132565250+Byron2306@users.noreply.githu
   commit -q -m "Rebind gen16 review witnesses to sealed request ${SHA:0:12}"
 OUT=$OUTP/rebind-$STAMP; mkdir -m 700 -p "$OUT"
 cp "$POL" "$OUT/policy.json"
-python3 -I -B - "$OUT" "$BR" "$POLICY_SHA" <<'PY'
+COMMIT=$(git rev-parse HEAD)
+python3 -I -B - "$OUT" "$BR" "$POLICY_SHA" "$COMMIT" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
-out, br, pol_sha = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+out, br, pol_sha, commit = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+assert len(commit) == 40 and all(c in "0123456789abcdef" for c in commit), "rebind commit sha"
 H = lambda b: hashlib.sha256(b).hexdigest()
 canon = lambda o: json.dumps(o, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
 stage = Path("inputs/generation16-staging-request.json").read_bytes()
 src = Path("REVIEWED_SOURCE_FILES.json").read_bytes()
 img = "sha256:02dc4bacda942f58d040cc9093174d2cd6fc84fafc098bf0263a4ff61bda99bd"
-base = dict(schema="arda.pq_provider_config.v1", policy_file_sha256=pol_sha,
+base = dict(schema="arda.pq.provider_config.v1", policy_file_sha256=pol_sha,
             stage_request_sha256=H(stage), source_manifest_sha256=H(src),
-            image_digest=img, production_authorized=False)
+            image_digest=img)
 gh = dict(base, provider="github", runtime_identity=dict(repository="Byron2306/arda-pq-witnesses",
-          workflow_ref=f"Byron2306/arda-pq-witnesses/.github/workflows/arda-review-vote.yml@refs/heads/{br}"))
+          workflow_ref=f"Byron2306/arda-pq-witnesses/.github/workflows/arda-pq-review.yml@refs/heads/{br}",
+          commit_sha=commit))
 hf = dict(base, provider="hf", runtime_identity=dict(space_id="Byron230686/arda-pq-policy-witness"))
 for name, obj in (("github.json", gh), ("hf.json", hf)):
     raw = canon(obj); (out / name).write_bytes(raw)
