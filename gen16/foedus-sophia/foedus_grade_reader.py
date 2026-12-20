@@ -43,6 +43,10 @@ FOEDUS_REASON_NAMES: Dict[int, str] = {
     5: "FOEDUS_DENY_TASK_IDENTITY",
     6: "FOEDUS_DENY_BAD_ENROLMENT",
     7: "FOEDUS_DENY_NO_ARDA_SCOPE",
+    # GEN17 lsm/file_open enforcement (not emitted by the live gen15 object)
+    8: "FOEDUS_DENY_PROTECTED_INODE",
+    9: "FOEDUS_DENY_NO_READ",
+    10: "FOEDUS_DENY_NO_WRITE",
 }
 
 HOOK_MARKER = "# GEN16_FOEDUS_ENROLMENT_HOOK"
