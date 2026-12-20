@@ -1,0 +1,54 @@
+{
+  "abstains": [],
+  "anchor_required": true,
+  "approvals": [
+    "github:Byron2306.arda-pq-witnesses.admission"
+  ],
+  "certificate_digest": "e2bcbe290439fccd71928db492ef13700fd19d4979a75e3795c9e19b2161abf3",
+  "counted_votes": [
+    {
+      "decision": "reject",
+      "seq": 1797752321031,
+      "vote_sha256": "60681b6ec28bbbc0f5c05b5072b7d170d33e95909de67aaa70bdb8c6261575db",
+      "witness_id": "acer:debian-1"
+    },
+    {
+      "decision": "approve",
+      "seq": 50597299255,
+      "vote_sha256": "576927e47b6290d31ecfb3ce017da0b771a18895d757dd35589688faec0ef844",
+      "witness_id": "github:Byron2306.arda-pq-witnesses.admission"
+    },
+    {
+      "decision": "reject",
+      "seq": 1797752321003,
+      "vote_sha256": "293e8d840a5b3731db2481e266d73d651ae82102333faf60e8882d18e4764769",
+      "witness_id": "hf:Byron230686.arda-pq-policy-witness"
+    }
+  ],
+  "distinct_domains": [
+    "cloud-github"
+  ],
+  "equivocating": [],
+  "graded_at": "2026-12-20T07:38:43Z",
+  "invalid": [],
+  "k": 3,
+  "missing_required": [
+    "acer:debian-1"
+  ],
+  "n": 4,
+  "nonce": "716e9c2f9cc576f5e2e7b826c40e270fec272b8e60d46729c691b74c28f0403d",
+  "outcome": "contested",
+  "policy_id": "arda-gen16-quorum-admission-v2-acer0502",
+  "policy_sha256": "67a812431fb745aaf0796240e4ff45793a8f163d55a1204849c78ac6e9467efe",
+  "reasons": [
+    "reject_veto:acer:debian-1,hf:Byron230686.arda-pq-policy-witness"
+  ],
+  "rejects": [
+    "acer:debian-1",
+    "hf:Byron230686.arda-pq-policy-witness"
+  ],
+  "request_digest": "42fd848de8d040199e993e88dc6b8701e803e2b63f1263bf9d23100823e49ab5",
+  "round_id": "r16-20261220T073558Z-716e9c2f9cc5",
+  "schema": "arda.quorum.certificate.v1",
+  "tier": "admission"
+}

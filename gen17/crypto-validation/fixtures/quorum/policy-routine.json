@@ -1,0 +1,44 @@
+{
+  "k": 2,
+  "max_clock_skew_s": 120,
+  "max_vote_ttl_s": 900,
+  "min_distinct_domains": 2,
+  "policy_id": "arda-gen16-quorum-routine-v2-acer0502",
+  "reject_veto": true,
+  "require_rekor": false,
+  "round_ttl_s": 900,
+  "schema": "arda.quorum.policy.v1",
+  "tier": "routine",
+  "witnesses": [
+    {
+      "failure_domain": "lan-acer",
+      "key_id": "0502d6595e9b17d69ef8c49f246f089c252f8634336a3696fd11721c1a5428a2",
+      "not_after": "2027-12-31T23:59:59Z",
+      "public_key_b64": "TJfRJyg5Jfd5WzzeRuflZLc1Cz55tDXBLfEMdn+s4fA=",
+      "required": false,
+      "sig_scheme": "ed25519",
+      "witness_class": "lan-hardware",
+      "witness_id": "acer:debian-1"
+    },
+    {
+      "failure_domain": "cloud-hf",
+      "key_id": "41750e2996a98bec74bb40db35bf9f370fcdbef26c02650e029085f7abee3fe1",
+      "not_after": "2027-01-13T00:00:00Z",
+      "public_key_b64": "MEAwCwYJYIZIAWUDBAMWAzEABDIq+HGBFoLVwrEpHRCkJq2d9PaMQJ6n7J64BezkPK9J2GHZkrQVA/RBCC4/JAKC",
+      "required": false,
+      "sig_scheme": "slh-dsa-sha2-192s",
+      "witness_class": "cloud-space",
+      "witness_id": "hf:Byron230686.arda-pq-policy-witness"
+    },
+    {
+      "failure_domain": "cloud-github",
+      "key_id": "f67d2c6d8c1167b10d4b518565a171fdca32b340b93f0cc899711494a4832752",
+      "not_after": "2027-12-31T23:59:59Z",
+      "public_key_b64": "E8ap7CL1KtxhNCKK6Bs0XHeNnmUorSGoxl1IxMszBYY=",
+      "required": false,
+      "sig_scheme": "ed25519",
+      "witness_class": "ci-workflow",
+      "witness_id": "github:Byron2306.arda-pq-witnesses.routine"
+    }
+  ]
+}
