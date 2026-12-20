@@ -24,7 +24,6 @@ import ctypes
 import json
 import os
 import stat
-import struct
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -51,8 +50,11 @@ FOEDUS_STATE_DIR = "/var/lib/arda/foedus"
 PROFILE = "/etc/arda/production-profile.json"
 FALLBACK_ENVELOPE = "/var/lib/arda/deployment-staging/gen16-boot-r1/gen16-deployment.signed.json"
 SCHEMA = "arda.foedus.protected_inodes.v1"
-BPF_MAP_UPDATE_ELEM = 2
+F_VALUE_SIZE = 4  # foedus_protected_inode_map value is __u32
 BPF_MAP_LOOKUP_ELEM = 1
+BPF_MAP_UPDATE_ELEM = 2
+BPF_OBJ_GET = 7
+SYS_BPF = {"x86_64": 321, "aarch64": 280}.get(os.uname().machine)
 
 
 class PopulatorError(Exception):
@@ -160,34 +162,72 @@ def collect_rows(
     }
 
 
-class BpfMap:
-    def __init__(self, pin: str = PIN_PATH):
-        self.libc = ctypes.CDLL(None, use_errno=True)
-        try:
-            self.fd = os.open(pin, os.O_RDWR)
-        except OSError as exc:
-            raise PopulatorError(f"protected_map_pin_unavailable:{pin}:{type(exc).__name__}")
+class _BpfAttr(ctypes.Structure):
+    """bpf_attr for MAP_LOOKUP/UPDATE: u32 map_fd, pad, u64 key, u64 value, u64 flags (32 bytes)."""
+    _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint32), ("c", ctypes.c_uint64),
+                ("d", ctypes.c_uint64), ("e", ctypes.c_uint64)]
 
-    def _call(self, cmd: int, key: bytes, val: Optional[bytes]) -> Tuple[int, Optional[bytes]]:
-        k = ctypes.create_string_buffer(key, len(key))
+
+class _BpfObjAttr(ctypes.Structure):
+    """bpf_attr for BPF_OBJ_GET: u64 pathname, u32 bpf_fd, u32 file_flags (16 bytes)."""
+    _fields_ = [("pathname", ctypes.c_uint64), ("bpf_fd", ctypes.c_uint32), ("file_flags", ctypes.c_uint32)]
+
+
+class BpfMap:
+    """Opens the bpffs pin with bpf(BPF_OBJ_GET); open(2) on a bpffs pin does not return a usable map fd.
+    Layouts and calling convention match the live-proven BpfSyscallBackend in sophia_foedus.py."""
+
+    def __init__(self, pin: str = PIN_PATH):
+        if SYS_BPF is None:
+            raise PopulatorError(f"protected_map_unsupported_machine:{os.uname().machine}")
+        self.pin = pin
+        self.fd: Optional[int] = None
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.libc.syscall.restype = ctypes.c_long
+        buf = ctypes.create_string_buffer(os.fsencode(pin))
+        self._path_buf = buf  # keep alive across the syscall
+        attr = _BpfObjAttr()
+        attr.pathname = ctypes.addressof(buf)
+        attr.bpf_fd = 0
+        attr.file_flags = 0
+        rc, err = self._bpf(BPF_OBJ_GET, attr)
+        if rc < 0:
+            raise PopulatorError(f"protected_map_pin_unavailable:{pin} errno={err}")
+        self.fd = rc
+
+    def _bpf(self, cmd: int, attr: ctypes.Structure) -> Tuple[int, int]:
+        ctypes.set_errno(0)
+        rc = self.libc.syscall(ctypes.c_long(SYS_BPF), ctypes.c_int(cmd), ctypes.byref(attr),
+                               ctypes.c_uint(ctypes.sizeof(attr)))
+        return int(rc), ctypes.get_errno()
+
+    def _call(self, cmd: int, key: bytes, val: Optional[bytes]) -> Tuple[int, Optional[bytes], int]:
+        if self.fd is None:
+            raise PopulatorError("protected_map_closed")
+        k = ctypes.create_string_buffer(bytes(key), len(key))
         if cmd == BPF_MAP_UPDATE_ELEM:
-            v = ctypes.create_string_buffer(val, len(val))
-            attr = struct.pack("=I4xQQQ", self.fd, ctypes.addressof(k), ctypes.addressof(v), 0)
+            v = ctypes.create_string_buffer(bytes(val), len(val))
         else:
-            v = ctypes.create_string_buffer(4)
-            attr = struct.pack("=I4xQQ", self.fd, ctypes.addressof(k), ctypes.addressof(v))
-        buf = ctypes.create_string_buffer(attr, len(attr))
-        rc = self.libc.syscall(321, cmd, buf, len(attr))
-        return rc, (v.raw if cmd != BPF_MAP_UPDATE_ELEM else None)
+            v = ctypes.create_string_buffer(F_VALUE_SIZE + 8)
+        attr = _BpfAttr()
+        attr.a, attr.b = self.fd, 0
+        attr.c, attr.d, attr.e = ctypes.addressof(k), ctypes.addressof(v), 0  # BPF_ANY
+        rc, err = self._bpf(cmd, attr)
+        return rc, (v.raw[:F_VALUE_SIZE] if cmd != BPF_MAP_UPDATE_ELEM else None), err
 
     def update(self, key: bytes, val: bytes) -> None:
-        rc, _ = self._call(BPF_MAP_UPDATE_ELEM, key, val)
+        rc, _, err = self._call(BPF_MAP_UPDATE_ELEM, key, val)
         if rc != 0:
-            raise PopulatorError(f"protected_map_update_failed errno={ctypes.get_errno()}")
+            raise PopulatorError(f"protected_map_update_failed errno={err}")
 
     def lookup(self, key: bytes) -> Optional[bytes]:
-        rc, val = self._call(BPF_MAP_LOOKUP_ELEM, key, None)
+        rc, val, _ = self._call(BPF_MAP_LOOKUP_ELEM, key, None)
         return None if rc != 0 else val
+
+    def close(self) -> None:
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
 
 
 def apply_rows(plan: Dict[str, Any], bpf: BpfMap) -> int:
@@ -242,6 +282,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(plan, indent=2, sort_keys=True))
         print("PROTECTED_INODES_FAILED plan_incomplete", file=sys.stderr)
         return 1
+    bpf = None
     try:
         bpf = BpfMap(a.pin)
         if mode == "apply":
@@ -258,6 +299,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     except PopulatorError as exc:
         print(f"PROTECTED_INODES_FAILED {exc}", file=sys.stderr)
         return 1
+    finally:
+        if bpf is not None:
+            bpf.close()
 
 
 if __name__ == "__main__":

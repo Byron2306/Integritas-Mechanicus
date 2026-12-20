@@ -42,23 +42,49 @@ echo "=== STAGED GEN17 FILE_OPEN QUALIFICATION | $(date -Is) | boot=$(cat /proc/
 # The gen15 BpfSyscallBackend only knows the gen15 logical map names, so this talks to the pin directly.
 protected_map_op() {
   python3 - "$@" <<'PY'
-import ctypes, os, struct, sys
+# Same bpf(2) layouts and calling convention as the live-proven BpfSyscallBackend in sophia_foedus.py.
+# The bpffs pin must be opened with bpf(BPF_OBJ_GET=7); open(2) on it does not yield a usable map fd (EINVAL).
+import ctypes, os, sys
 op, key_hex = sys.argv[1], sys.argv[2]
+PIN = "/sys/fs/bpf/arda/foedus_protected_inode_map"
+BPF_MAP_UPDATE_ELEM, BPF_MAP_DELETE_ELEM, BPF_OBJ_GET = 2, 3, 7
+
+class _BpfAttr(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint32), ("c", ctypes.c_uint64),
+                ("d", ctypes.c_uint64), ("e", ctypes.c_uint64)]
+
+class _BpfObjAttr(ctypes.Structure):
+    _fields_ = [("pathname", ctypes.c_uint64), ("bpf_fd", ctypes.c_uint32), ("file_flags", ctypes.c_uint32)]
+
 libc = ctypes.CDLL(None, use_errno=True)
-fd = os.open("/sys/fs/bpf/arda/foedus_protected_inode_map", os.O_RDWR)
-key = ctypes.create_string_buffer(bytes.fromhex(key_hex), 16)
-keep = [key]
-if op == "update":
-    val = ctypes.create_string_buffer(bytes.fromhex(sys.argv[3]), 4)
-    keep.append(val)
-    buf = struct.pack("=I4xQQQ", fd, ctypes.addressof(key), ctypes.addressof(val), 0)
-    cmd = 2  # BPF_MAP_UPDATE_ELEM
-else:
-    buf = struct.pack("=I4xQQ", fd, ctypes.addressof(key), 0)
-    cmd = 3  # BPF_MAP_DELETE_ELEM
-attr = ctypes.create_string_buffer(buf, len(buf))
-if libc.syscall(321, cmd, attr, len(buf)) != 0 and not (op == "delete" and ctypes.get_errno() == 2):
-    raise SystemExit(f"protected_map_{op}_failed errno={ctypes.get_errno()}")
+libc.syscall.restype = ctypes.c_long
+
+def bpf(cmd, attr):
+    ctypes.set_errno(0)
+    rc = libc.syscall(ctypes.c_long(321), ctypes.c_int(cmd), ctypes.byref(attr), ctypes.c_uint(ctypes.sizeof(attr)))
+    return rc, ctypes.get_errno()
+
+path_buf = ctypes.create_string_buffer(PIN.encode())
+oattr = _BpfObjAttr()
+oattr.pathname = ctypes.addressof(path_buf)
+fd, err = bpf(BPF_OBJ_GET, oattr)
+if fd < 0:
+    raise SystemExit(f"protected_map_{op}_failed obj_get errno={err}")
+try:
+    key = ctypes.create_string_buffer(bytes.fromhex(key_hex), 16)
+    attr = _BpfAttr()
+    attr.a, attr.b, attr.c = fd, 0, ctypes.addressof(key)
+    if op == "update":
+        val = ctypes.create_string_buffer(bytes.fromhex(sys.argv[3]), 4)
+        attr.d = ctypes.addressof(val)
+        cmd = BPF_MAP_UPDATE_ELEM
+    else:
+        cmd = BPF_MAP_DELETE_ELEM
+    rc, err = bpf(cmd, attr)
+    if rc != 0 and not (op == "delete" and err == 2):
+        raise SystemExit(f"protected_map_{op}_failed errno={err}")
+finally:
+    os.close(fd)
 PY
 }
 
