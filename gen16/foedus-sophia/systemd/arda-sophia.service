@@ -1,0 +1,42 @@
+[Unit]
+Description=ARDA FOEDUS Principal 1 (Sophia) Enforced Sentinel Service
+After=local-fs.target arda-ring0.service
+Wants=arda-sophia-foedus-refresh.timer arda-sophia-retire.service
+
+[Service]
+Type=simple
+Slice=arda-sophia.slice
+User=sophia
+Group=sophia
+
+# Strict privilege confinement: Sophia cannot escalate or create child cgroups (no Delegate=).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RuntimeDirectory=arda-sophia
+RuntimeDirectoryMode=0750
+StateDirectory=arda-sophia
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/arda-sophia /run/arda-sophia
+
+# Root-only FOEDUS admit hook runs inside this service's exact leaf cgroup before exec.
+ExecStartPre=+/usr/local/libexec/arda/foedus/sophia-admit --apply --from-systemd
+ExecStart=/usr/local/libexec/arda/sophia/sophia-sentinel --daemon --heartbeat /run/arda-sophia/heartbeat.json --interval 30
+# No ExecStopPost=: it would run INSIDE this enrolled cgroup, where the FOEDUS/ARDA LSM denies execve of
+# sophia-retire (203/EXEC). Retirement runs from arda-sophia-retire.service in system.slice (control plane).
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=60
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

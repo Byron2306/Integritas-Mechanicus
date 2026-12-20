@@ -1,0 +1,12 @@
+[Unit]
+Description=ARDA FOEDUS Sophia Projection Refresh (<=1h TTL)
+After=arda-sophia.service
+ConditionPathIsDirectory=/sys/fs/cgroup/arda.slice/arda-sophia.slice/arda-sophia.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/libexec/arda/foedus/sophia-refresh --apply
+TimeoutStartSec=60
+PrivateTmp=yes
+NoNewPrivileges=yes

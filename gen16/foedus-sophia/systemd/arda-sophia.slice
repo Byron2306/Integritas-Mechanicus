@@ -1,0 +1,6 @@
+[Unit]
+Description=ARDA FOEDUS Sophia Principal 1 Dedicated Slice
+Before=slices.target
+
+[Slice]
+# Dedicated slice for Sophia only; never shared with ring0 or human sessions.

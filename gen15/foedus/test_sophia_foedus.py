@@ -79,13 +79,15 @@ class Base(unittest.TestCase):
 class DryRun(Base):
     def test_exact_writes_in_order(self):
         res, out, rows, _ = self.admit()
-        self.assertEqual([r['map'] for r in rows], ['measured_exec', 'verity_identity', 'active_generation', 'foedus_projection', 'foedus_enrolment'])
+        # projection is verified+written BEFORE enrolment and active_generation (active_generation is written LAST,
+        # because it arms ARDA scoped enforcement on the cgroup; map ops use bpf(2), never execve)
+        self.assertEqual([r['map'] for r in rows], ['measured_exec', 'verity_identity', 'foedus_projection', 'foedus_enrolment', 'active_generation'])
         m = rows[0]['key_hex']
         self.assertEqual(bytes.fromhex(m), struct.pack('<QQQI4x', self.cg, 14, INO, DEV))
         self.assertEqual(bytes.fromhex(rows[1]['key_hex']), struct.pack('<QQHH64s4x', self.cg, 14, 1, 32, DIG))
-        self.assertEqual(rows[2]['value_hex'], struct.pack('<Q', 14).hex())
-        self.assertEqual(rows[4]['value_hex'], struct.pack('<II', 1, 1).hex())
-        self.assertEqual(len(bytes.fromhex(rows[3]['value_hex'])), 248)
+        self.assertEqual(rows[4]['value_hex'], struct.pack('<Q', 14).hex())
+        self.assertEqual(rows[3]['value_hex'], struct.pack('<II', 1, 1).hex())
+        self.assertEqual(len(bytes.fromhex(rows[2]['value_hex'])), 248)
         lines = [l for l in out.splitlines() if l.strip().startswith('/usr/sbin/bpftool map update pinned /sys/fs/bpf/arda/')]
         self.assertEqual(len(lines), 5)
         for line, r in zip(lines, rows):
