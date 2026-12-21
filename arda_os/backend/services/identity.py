@@ -239,6 +239,44 @@ class IdentityService:
         
         return identity
     
+    def register_workload_from_svid(self, agent_id: str, hostname: str, os_type: str,
+                                     svid_pem, trust_bundle_pems) -> "WorkloadIdentity":
+        """Register identity from a validated SPIRE X.509-SVID.
+
+        This is the SPIRE-model path: the SPIFFE ID comes from the SVID's
+        SAN URI (not a formatted string), chain+expiry are verified
+        against the trust bundle, and only then is trust granted. The
+        legacy register_identity()/trust-score path remains for
+        self-reported attestations and must not be treated as equivalent.
+        """
+        try:
+            from .spire_identity import validate_x509_svid
+        except Exception:
+            from spire_identity import validate_x509_svid  # type: ignore
+        spiffe_id = validate_x509_svid(svid_pem, trust_bundle_pems)  # raises SvidError
+        now = datetime.now(timezone.utc)
+        from cryptography import x509 as _x509
+        certs = _x509.load_pem_x509_certificates(
+            svid_pem.encode() if isinstance(svid_pem, str) else svid_pem
+        )
+        cert = certs[0]
+        fingerprint = cert.fingerprint(__import__("hashlib").sha256()).hex()
+        identity = WorkloadIdentity(
+            spiffe_id=spiffe_id,
+            agent_id=agent_id,
+            hostname=hostname,
+            os_type=os_type,
+            cert_fingerprint=fingerprint,
+            issued_at=now.isoformat(),
+            expires_at=cert.not_valid_after_utc.isoformat(),
+            attestation={"svid_spiffe_id": spiffe_id, "svid_validated": True},
+            trust_state=TrustState.TRUSTED,
+            trust_score=100,
+        )
+        self.identities[agent_id] = identity
+        logger.info(f"SVID identity registered: {agent_id} | SPIFFE ID: {spiffe_id}")
+        return identity
+
     def get_identity(self, agent_id: str) -> Optional[WorkloadIdentity]:
         """Get workload identity"""
         return self.identities.get(agent_id)

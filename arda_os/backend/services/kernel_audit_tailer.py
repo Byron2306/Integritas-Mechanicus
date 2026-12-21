@@ -14,10 +14,18 @@ class KernelAuditTailer:
     Parses 'SYSCALL' and 'EXECVE' events into Seraph observations.
     """
     
-    def __init__(self, log_path: str = "/var/log/audit/audit.log"):
+    def __init__(self, log_path: str = "/var/log/audit/audit.log", tracing_policy_engine: Any = None, event_pipeline: Any = None):
         self.log_path = log_path
         self._callback = None
         self._stop_event = asyncio.Event()
+        # Optional Tetragon-style TracingPolicyEngine (services.tracing_policy).
+        # When set, every audit EXECVE/SYSCALL event is evaluated and the
+        # decision (Post/Sigkill/Override + policy name) rides in the payload.
+        self.tracing_policy_engine = tracing_policy_engine
+        # Optional Tracee-style pipeline (services/tracee_pipeline.py):
+        # normalizes+enriches+signatures every event; record lands in
+        # payload["tracee"] with findings and Falco alerts when configured.
+        self.event_pipeline = event_pipeline
 
     async def start_tailing(self, callback: Any):
         """
@@ -33,8 +41,11 @@ class KernelAuditTailer:
         if not os.path.exists(self.log_path):
             logger.error(f"PHASE V: CRITICAL: Audit log {self.log_path} missing. Target may be blinded.")
             await self._raise_silence_dissonance("Audit log file missing on disk")
-            # We still run the mock stream for testing, but the alert is fired
-            await self._run_mock_stream()
+            if os.environ.get("ARDA_ALLOW_MOCK_AUDIT") == "1":
+                logger.warning("ARDA_ALLOW_MOCK_AUDIT=1: running synthetic audit stream (dev only)")
+                await self._run_mock_stream()
+            else:
+                logger.error("Refusing synthetic audit stream without ARDA_ALLOW_MOCK_AUDIT=1; tailer idles blind-but-loud")
             return
 
         # Simple file tailing loop
@@ -95,7 +106,32 @@ class KernelAuditTailer:
                 "cmdline": cmdline,
                 "raw": line.strip()
             }
+            if self.tracing_policy_engine is not None:
+                decision = self.tracing_policy_engine.evaluate({
+                    "binary": exe or "",
+                    "path": exe or "",
+                    "args": (cmdline or "").split(),
+                    "pid": int(pid) if pid else 0,
+                })
+                payload["tracing_policy"] = {
+                    "action": decision.action,
+                    "policy": decision.policy_name,
+                    "matched": decision.matched,
+                    "rate_limited": decision.rate_limited,
+                }
+                if decision.matched:
+                    logger.warning(
+                        "PHASE V: TracingPolicy %s matched pid=%s binary=%s action=%s",
+                        decision.policy_name, pid, exe, decision.action,
+                    )
             
+            if self.event_pipeline is not None:
+                record = self.event_pipeline.process(payload)
+                payload["tracee"] = {
+                    "eventName": record.get("eventName"),
+                    "findings": record.get("findings", []),
+                    "falco_alerts": record.get("falco_alerts", []),
+                }
             if self._callback:
                 # Signature: node_id, event_type, pid, payload
                 await self._callback("local-node", "REAL_TIME_AUDIT", int(pid) if pid else 0, payload)

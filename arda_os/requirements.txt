@@ -1,3 +1,13 @@
 flask>=3.0.0
 requests>=2.31.0
 aiohttp>=3.9.0
+# Crypto: required by attestation/manifest/sealed-bundle code paths
+# (was already imported across the tree but undeclared).
+cryptography>=42.0.0
+# Optional: YAML TracingPolicy files (services/tracing_policy.py);
+# JSON policies work without it.
+pyyaml>=6.0.0
+# Optional: real Sigstore signing/verification in attestation_service.
+# Bundle verification also works via the `cosign`/`sigstore` CLIs
+# (services/cosign_verification.py), which fail closed when missing.
+# sigstore>=3.0.0

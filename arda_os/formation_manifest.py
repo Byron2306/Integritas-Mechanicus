@@ -118,11 +118,11 @@ class FormationManifestService:
             # True RSA-PSS signatures are much longer (~340+ chars in base64 for 2048-bit keys)
             is_rsa_sig = len(signature) > 128
             
-            if not is_rsa_sig: # Only perform simple hash check for non-RSA signatures (legacy sentinel)
-                current_hash = base64.b64encode(hashlib.sha256(manifest_json).digest()).decode()
-                if signature != current_hash:
-                    logger.warning("SIGHT OF VARDA: Integrity violation - signature does not match manifest content!")
-                    return False
+            if not is_rsa_sig:
+                # A bare hash is not a signature: anyone can compute it.
+                # Short/legacy-sentinel signatures are denied outright.
+                logger.warning("SIGHT OF VARDA: signature too short to be an RSA signature; denying (hash-as-signature lane removed)")
+                return False
 
             # 2. Verification of Authority (Phase B Hardening)
             # ROOT AUTHORITY KEY (Sight of Varda / Ulmo)
@@ -160,10 +160,8 @@ AQIDAQAB
             except Exception as sig_err:
                 # Fallback for the sentinel during transition if requested, 
                 # but for true hardening we should deny.
-                MASTER_SENTINEL = "/XrTr0NXDz2fn3aIaSinJLM=eFtDReakuV5gdr/MPxLM="
-                if signature == MASTER_SENTINEL:
-                    logger.warning("SIGHT OF VARDA: Legacy sentinel detected. Transitioning to asymmetric...")
-                    return True
+                # Legacy sentinel acceptance removed: a public constant
+                # in source is not an authority signature.
                 
                 logger.warning(f"SIGHT OF VARDA: Signature verification FAILED: {sig_err}")
                 return False

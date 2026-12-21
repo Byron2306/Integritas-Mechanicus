@@ -1,0 +1,41 @@
+# Arda default Falco-style ruleset (subset engine: services/falco_rules.py)
+# Vocabulary follows falcosecurity/rules; conditions use the fields emitted
+# by services/tracee_pipeline.normalize_event.
+- list: sensitive_files
+  values: [/etc/shadow, /etc/gshadow, /etc/sudoers, /etc/ssh/sshd_config]
+
+- list: shell_binaries
+  values: [bash, sh, zsh, dash]
+
+- macro: sensitive_file_open
+  condition: (evt.type in (open, openat, openat2) and fd.name in (sensitive_files))
+
+- macro: spawned_process
+  condition: (evt.type in (execve))
+
+- macro: shell_spawned
+  condition: (spawned_process and proc.name in (shell_binaries))
+
+- rule: Sensitive file opened
+  condition: (sensitive_file_open)
+  output: "Sensitive file opened (user=%proc.uid proc=%proc.name file=%fd.name)"
+  priority: WARNING
+  tags: [host, file, sensitive]
+
+- rule: Shell spawned by non-shell parent
+  condition: (shell_spawned and not proc.pname in (bash, sh, zsh, dash, sshd, login, sudo, systemd))
+  output: "Shell spawned by unusual parent (proc=%proc.name parent=%proc.pname pid=%proc.pid ppid=%proc.ppid)"
+  priority: NOTICE
+  tags: [host, process, persistence]
+
+- rule: Executable in temp directory
+  condition: (spawned_process and proc.exe startswith /tmp/)
+  output: "Program launched from /tmp (exe=%proc.exe proc=%proc.name pid=%proc.pid)"
+  priority: ERROR
+  tags: [host, process, malware]
+
+- rule: Write to shadow-like files
+  condition: (evt.type in (open, openat) and fd.name endswith shadow and evt.is_open_write = true)
+  output: "Write open of shadow file (proc=%proc.name file=%fd.name)"
+  priority: ALERT
+  tags: [host, file, credential_access]
