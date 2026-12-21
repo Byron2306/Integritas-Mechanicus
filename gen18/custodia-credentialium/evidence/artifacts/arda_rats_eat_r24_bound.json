@@ -1,0 +1,53 @@
+{
+  "claims": {
+    "active_generation": 18,
+    "boot_id": "82ca22e1-f55d-47fd-9453-5b3adf60b1c6",
+    "bootseed": "0d82530ae8a52d76dcdcc5dba03f72e8efc11604a793ed98d72abed5a2cd10f2",
+    "eat_profile": "urn:arda:foedus:gen18:rats-eat-v1",
+    "exp": 1798003600,
+    "hwmodel": "lenovo-ryzen5-150-rtx3050",
+    "iat": 1798000000,
+    "measres": "pass",
+    "schema": "arda.rats.eat.v1",
+    "submods": {
+      "aeternitas_archive": {
+        "last_entry_sha256": "fdc73425308d7a5fbfe385d61aae0012d3c64b709417883d9372e84308b734eb",
+        "sealed_segments": 1,
+        "segments": 1,
+        "total_entries": 10
+      },
+      "bpf_lsm_topology": {
+        "hooks": 6,
+        "maps": 21,
+        "protected_inodes_max": 256,
+        "protected_inodes_resident": 14
+      },
+      "quorum_state": {
+        "active_generation": 18,
+        "approvals_count": 2,
+        "boot_id": "82ca22e1-f55d-47fd-9453-5b3adf60b1c6",
+        "distinct_domains": [
+          "cloud-hf",
+          "local-acer"
+        ],
+        "max_vote_age_s": 300,
+        "oldest_counted_vote_age_s": 12,
+        "quorum_ok": true
+      },
+      "tpm_pcr11": {
+        "kernel_release": "6.12.111-valinor",
+        "pcr11_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "swname": "ARDA-FOEDUS-GEN18",
+    "swversion": "18.4.0",
+    "ueid": "028511ec937d5a7603cee9e345ef010e62"
+  },
+  "claims_sha256": "009687f286301daa3c7f965e67567fd4a9deff2ee6d8d45280af15764eb4b1a8",
+  "schema": "arda.rats.eat.v1",
+  "signature": {
+    "alg": "Ed25519",
+    "key_id": "r24-gen18-offline-ephemeral-1",
+    "sig_b64": "u3Ay+AWKB1PG9VLR71pNyKiykbJcWEOIRBTH12f73RFR0JqWIwzY9bqFF0Cw92mRuhozmgRiZykQmZzN2QZ0Dg=="
+  }
+}
