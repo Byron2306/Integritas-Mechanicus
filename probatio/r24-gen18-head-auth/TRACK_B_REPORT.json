@@ -1,0 +1,108 @@
+{
+  "track": "B_ARDA_GEN18_AUTHENTICATED_HEAD",
+  "coq_module": "HeadAuth.v",
+  "coqchk_verified": true,
+  "coq_theorems_closed": [
+    "HeadAuth.cross_reboot_snapshot_refused",
+    "HeadAuth.cross_reboot_withdrawal_refused",
+    "HeadAuth.degraded_or_stale_head_refused",
+    "HeadAuth.gen18_admit_implies_safe_byte"
+  ],
+  "abi_struct_bytes": 56,
+  "abi_lib_sha256": "4027829f050f76dd98db23fbf4c2f5683bd96c5dca50df1a1868f09ce1824577",
+  "cases_total": 14,
+  "cases_passed": 14,
+  "admitted_count": 2,
+  "refused_count": 12,
+  "eat_claims_sha256": "240e732f85a98bee6bdb82e58f586112aaab2966fce4cdb2ebc80c1b81c2a6e2",
+  "c2sp_merkle_root_sha256": "b4c7e090a8b50b800ac06dfd20f0843fc480ab2e9e9234feb3baba5dd33b703b",
+  "live_spend": 0,
+  "host_mutations": 0,
+  "ephemeral_offline_keys_only": true,
+  "cases": [
+    {
+      "case": "01_valid_bootA_seed",
+      "admit": true,
+      "reason": "ADMIT",
+      "abi_len": 56
+    },
+    {
+      "case": "02_cross_reboot_pre_withdrawal_replay_refused",
+      "admit": false,
+      "reason": "cross_reboot_boot_id_mismatch",
+      "abi_len": 56
+    },
+    {
+      "case": "03_cross_reboot_withdrawal_stage_refused",
+      "admit": false,
+      "reason": "crystal_stage_refused:Withdraw",
+      "abi_len": 56
+    },
+    {
+      "case": "04_cross_reboot_stale_quorum_votes_refused",
+      "admit": false,
+      "reason": "vote_boot_id_mismatch",
+      "abi_len": 0
+    },
+    {
+      "case": "05_cross_reboot_bootB_reissue_admitted",
+      "admit": true,
+      "reason": "ADMIT",
+      "abi_len": 56
+    },
+    {
+      "case": "06_degraded_single_domain_refused",
+      "admit": false,
+      "reason": "insufficient_domains",
+      "abi_len": 56
+    },
+    {
+      "case": "07_stale_vote_age_refused",
+      "admit": false,
+      "reason": "stale_vote_age",
+      "abi_len": 56
+    },
+    {
+      "case": "08_expired_boottime_refused",
+      "admit": false,
+      "reason": "abi_reject_-3",
+      "abi_len": 56
+    },
+    {
+      "case": "09_signed_reject_veto_refused",
+      "admit": false,
+      "reason": "contested_veto",
+      "abi_len": 0
+    },
+    {
+      "case": "10a_custodia_personal_cache_refused",
+      "admit": false,
+      "reason": "custodia_credentialium:personal_cache_fallback_forbidden",
+      "abi_len": 56
+    },
+    {
+      "case": "10b_custodia_insecure_mode_refused",
+      "admit": false,
+      "reason": "custodia_credentialium:insecure_mode_0o644",
+      "abi_len": 56
+    },
+    {
+      "case": "11a_seraph_deny_mask_collision_refused",
+      "admit": false,
+      "reason": "seraph:absolute_deny_mask_collision",
+      "abi_len": 56
+    },
+    {
+      "case": "11b_seraph_capability_expansion_refused",
+      "admit": false,
+      "reason": "seraph:capability_expansion_denied",
+      "abi_len": 56
+    },
+    {
+      "case": "12_nt03_audit_loss_refused",
+      "admit": false,
+      "reason": "nt03:nt03_audit_loss_1",
+      "abi_len": 56
+    }
+  ]
+}
