@@ -23,6 +23,7 @@ import os
 import base64
 import shutil
 import subprocess
+import secrets as _secrets
 import tempfile
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional
@@ -31,9 +32,17 @@ logger = logging.getLogger("ARDA_ATTEST")
 
 DSSE_TYPE_URI = "application/vnd.arda.attestation.v1+json"
 
-_ATTEST_SECRET = os.getenv(
-    "ARDA_ATTESTATION_SECRET", "ARDA-ATTEST-SECRET-REPLACE-IN-PRODUCTION"
-).encode()
+_env_secret = os.getenv("ARDA_ATTESTATION_SECRET")
+if _env_secret:
+    _ATTEST_SECRET = _env_secret.encode()
+else:
+    # Ephemeral per-process secret: envelopes verify within this process
+    # only. The previous hardcoded literal default was a known-plaintext
+    # forgery key for anyone who read the source. Set
+    # ARDA_ATTESTATION_SECRET (from KMS/TPM-sealed material) for restart-
+    # stable verification.
+    _ATTEST_SECRET = _secrets.token_hex(32).encode()
+    logger.warning("[ATTEST] ARDA_ATTESTATION_SECRET unset; using ephemeral per-process HMAC secret")
 DEFAULT_AK_CONTEXT_PATH = os.getenv("ARDA_TPM_AK_CONTEXT", "/var/lib/arda/attestation/latest/ak/ak.ctx")
 DEFAULT_AK_PUBLIC_PATH = os.getenv("ARDA_TPM_AK_PUBLIC", "/var/lib/arda/attestation/latest/03_ak_public.pem")
 DEFAULT_PHASE4_EVIDENCE_BUNDLE_PATH = os.getenv(
@@ -595,11 +604,15 @@ def get_envelope_trust_report(envelope: Dict[str, Any]) -> Dict[str, Any]:
         report.update({"failure_reason": "sigstore_cli_verification_failed", "verification_mode": "sigstore-cli"})
         return report
 
+    # Structural presence of bundle/tlog/cert fields is NOT cryptographic
+    # verification: a forged JSON bundle can contain all three. Without a
+    # successful CLI/crypto verification above, this must fail closed.
     report.update(
         {
-            "verified": True,
-            "verification_mode": "sigstore-structural",
-            "failure_reason": None,
+            "verified": False,
+            "externally_verifiable": False,
+            "verification_mode": "sigstore-structural-only",
+            "failure_reason": "sigstore_cryptographic_verification_unavailable",
         }
     )
     return report

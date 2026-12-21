@@ -28,6 +28,12 @@ from .arda_trust_contracts import (
     parse_utc,
 )
 
+try:
+    from .fsverity_measurer import FsverityCliMeasurer, FsverityMeasureError
+except Exception:  # pragma: no cover
+    FsverityCliMeasurer = None  # type: ignore
+    FsverityMeasureError = RuntimeError  # type: ignore
+
 
 class KernelProjectionError(RuntimeError):
     """A hard veto raised before kernel state may be changed."""
@@ -46,6 +52,16 @@ class DetachedSignatureVerifier(Protocol):
 class VerityDigestMeasurer(Protocol):
     def measure(self, path: str) -> Tuple[int, str]:
         """Return the kernel-enforced (algorithm id, lowercase hex digest)."""
+
+
+def default_verity_measurer() -> "FsverityCliMeasurer":
+    """Concrete measurer for the CLI/supervisor path (fsverity-progs).
+
+    Before this, the projection verifier required a measurer that no
+    shipped code provided, so digest-vs-manifest checks could not run.
+    The CLI measurer fails closed when the tool or verity is absent.
+    """
+    return FsverityCliMeasurer()  # noqa: F821 - imported below
 
 
 @dataclass(frozen=True)

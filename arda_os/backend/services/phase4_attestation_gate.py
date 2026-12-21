@@ -318,12 +318,11 @@ class Phase4AttestationGate:
         }, failures
 
     def _verify_tpm_quote(self, local_evidence: Dict[str, Any]) -> Dict[str, Any]:
-        embedded_verification = local_evidence.get("quote_verification")
-        if isinstance(embedded_verification, dict) and "ok" in embedded_verification:
-            return {
-                **embedded_verification,
-                "source": "embedded_evidence",
-            }
+        # SECURITY: never trust a prover-embedded verification result.
+        # The verifier re-runs tpm2_checkquote itself below; an embedded
+        # {"ok": true} in evidence is a claim, not proof. (Keylime model:
+        # the off-box verifier performs verification, the agent only
+        # supplies quote artifacts.)
 
         tpm_quote = local_evidence.get("tpm_pcr_quote", {})
         nonce = tpm_quote.get("nonce")

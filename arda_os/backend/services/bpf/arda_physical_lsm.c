@@ -15,6 +15,13 @@
 #define ARDA_DENY_REASON_MEASURED_EXEC_MISS 5
 #define ARDA_DENY_REASON_INVALID_MODE 6
 #define ARDA_DENY_REASON_HARMONY_MISS 7
+#define ARDA_DENY_REASON_FSVERITY_NOT_ENABLED 8
+/* FS_VERITY_FL (include/linux/fs.h): inode has fs-verity enabled, so its
+ * contents are immutable and hash-verified by the kernel against the
+ * Merkle root measured at enrolment. Strict mode requires this flag:
+ * without it, an enrolled inode could be modified in place after
+ * projection (same inode/dev) and still pass the map check. */
+#define ARDA_FS_VERITY_FL 0x00200000U
 
 struct arda_identity {
     unsigned long inode;
@@ -28,6 +35,25 @@ struct arda_verity_identity_key {
     __u16 digest_size;
     __u8 digest[64];
 };
+
+struct arda_audit_event {
+    __u64 ts_ns;
+    __u32 pid_tgid;
+    __u32 deny_reason;
+    __u64 inode;
+    __u32 dev;
+    __u32 enforcement_mode;
+    char comm[16];
+};
+
+/* Structured deny telemetry (Tetragon-style ring-buffer events).
+ * Best-effort: ring-buffer full => event dropped, deny still enforced.
+ * Userspace consumers account loss via reserve failures (see the gen18
+ * audit-ringbuf consumer schema: arda.audit.ringbuf-event.v1). */
+struct {
+    __uint(type, BPF_MAP_TYPE_RINGBUF);
+    __uint(max_entries, 256 * 1024);
+} arda_events SEC(".maps");
 
 struct arda_measured_exec_key {
     __u64 cgroup_id;
@@ -114,6 +140,22 @@ struct {
     __type(value, struct arda_last_deny_event);
 } arda_last_deny_event_map SEC(".maps");
 
+static __always_inline void arda_emit_deny(struct arda_last_deny_event *ev, __u32 deny_reason)
+{
+    struct arda_audit_event *event = bpf_ringbuf_reserve(&arda_events, sizeof(*event), 0);
+    if (!event)
+        return;
+    __builtin_memset(event, 0, sizeof(*event));
+    event->ts_ns = bpf_ktime_get_boottime_ns();
+    event->pid_tgid = bpf_get_current_pid_tgid();
+    event->deny_reason = deny_reason;
+    event->inode = ev->inode;
+    event->dev = ev->dev;
+    event->enforcement_mode = ev->enforcement_mode;
+    bpf_get_current_comm(event->comm, sizeof(event->comm));
+    bpf_ringbuf_submit(event, 0);
+}
+
 SEC("lsm/bprm_check_security")
 int BPF_PROG(arda_sovereign_ignition, struct linux_binprm *bprm, int ret)
 {
@@ -149,6 +191,10 @@ int BPF_PROG(arda_sovereign_ignition, struct linux_binprm *bprm, int ret)
     cgroup_id = bpf_get_current_cgroup_id();
 
     if (*state == ARDA_MODE_FSVERITY_STRICT) {
+        if (!(bprm->file->f_inode->i_flags & ARDA_FS_VERITY_FL)) {
+            deny_reason = ARDA_DENY_REASON_FSVERITY_NOT_ENABLED;
+            goto veto;
+        }
         __u64 *active_generation = bpf_map_lookup_elem(&arda_active_generation_map, &cgroup_id);
         if (!active_generation) {
             deny_reason = ARDA_DENY_REASON_MISSING_ACTIVE_GENERATION;
@@ -201,6 +247,7 @@ veto:
         deny_event.enforcement_mode = state ? *state : ARDA_MODE_AUDIT;
         deny_event.deny_reason = deny_reason;
         bpf_map_update_elem(&arda_last_deny_event_map, &index, &deny_event, BPF_ANY);
+        arda_emit_deny(&deny_event, deny_reason);
         return -1; // -EPERM
     }
 }

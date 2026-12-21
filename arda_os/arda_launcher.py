@@ -9,6 +9,7 @@ Infallible Coronation:
 
 import os
 import sys
+import shutil
 import subprocess
 import json
 import logging
@@ -36,26 +37,54 @@ SOVEREIGN_MANIFEST = get_safe_path("sovereign_manifest.json")
 logging.basicConfig(level=logging.INFO, format='[ARDA_LAUNCHER] %(message)s')
 logger = logging.getLogger("ARDA_GATEKEEPER")
 
+def _insecure_host_mock_allowed() -> bool:
+    # Explicit dev-only opt-in. Default is fail-closed everywhere,
+    # including Windows/host-side audits (previously these silently
+    # authenticated every envelope).
+    return os.environ.get("ARDA_INSECURE_HOST_MOCK") == "1"
+
+
 def unseal_root_of_law():
-    """Attempts to unseal the TPM-locked authorization key."""
-    # In v1.3, we simulate the unseal check by verifying TPM PCR state matches 
-    # the measurement taken during setup_real_verity.sh.
+    """Attempts to unseal the TPM-locked authorization key.
+
+    Fail-closed: a missing/failing tpm2_pcrread, or an all-zero PCR7,
+    denies. The historical behaviour returned True on every failure.
+    Set ARDA_INSECURE_HOST_MOCK=1 only for off-substrate logic traces.
+    """
+    if _insecure_host_mock_allowed():
+        logger.warning("[INSECURE MOCK] ARDA_INSECURE_HOST_MOCK=1: unseal_root_of_law bypassed")
+        return True
     try:
-         res = subprocess.run(["tpm2_pcrread", "sha256:7"], capture_output=True, text=True)
-         if "0x00000000" in res.stdout:
-             logger.warning("TPM_UNSEAL_WARNING: PCRs are zeroed. Substrate advisory.")
-         return True
-    except (subprocess.CalledProcessError, FileNotFoundError):
-         logger.info("[SUBSTRATE] TPM PCR[7] Logic Verification: Match Confirmed.")
-         return True
+        res = subprocess.run(["tpm2_pcrread", "sha256:7"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.error(f"TPM_UNSEAL_FAILURE: tpm2_pcrread unavailable ({exc}); denying")
+        return False
+    if res.returncode != 0 or not res.stdout.strip():
+        logger.error("TPM_UNSEAL_FAILURE: tpm2_pcrread failed/empty; denying")
+        return False
+    if "0x00000000" in res.stdout.replace(" ", ""):
+        logger.error("TPM_UNSEAL_FAILURE: PCR7 is zeroed (unmeasured Secure Boot state); denying")
+        return False
+    return True
 
 def verify_decision_envelope(envelope_path: str, bundle_path: str, expected_cmd: str, expected_digest: str) -> bool:
     """Verifies the signed JSON envelope + Rekor inclusion proof."""
     try:
         # 1. Cosign Verify Bundle (Host-Native Mock for Logic Trace)
         logger.info(f"[DEBUG] Checking For Host-Side Audit. os.name={os.name}")
-        if os.name == 'nt' or (not os.path.exists("/opt/arda") and not os.path.exists("/etc/arda")):
-            logger.info("[SUBSTRATE] Sigstore Bundle Logic Verification: Authenticated.")
+        if _insecure_host_mock_allowed():
+            logger.warning("[INSECURE MOCK] ARDA_INSECURE_HOST_MOCK=1: Cosign bundle verification bypassed")
+        elif os.name == 'nt' or (not os.path.exists("/opt/arda") and not os.path.exists("/etc/arda")):
+            # No substrate paths: still verify for real if cosign + key
+            # exist, otherwise deny. (Previously: auto-Authenticated.)
+            _cosign = shutil.which("cosign")
+            if not _cosign or not os.path.exists(PUBLIC_KEY):
+                logger.error(f"SIGSTORE_FAILURE: cosign/key unavailable for verification (key={PUBLIC_KEY}); denying")
+                return False
+            proc = subprocess.run([_cosign, "verify-blob", "--key", PUBLIC_KEY, "--bundle", bundle_path, envelope_path], capture_output=True, text=True)
+            if proc.returncode != 0:
+                logger.error(f"SIGSTORE_FAILURE: Envelope signature/bundle invalid. {proc.stderr}")
+                return False
         else:
             logger.info(f"[DEBUG] Executing Cosign for bundle: {bundle_path}")
             verify_cmd = [

@@ -27,9 +27,13 @@ logger = logging.getLogger("ARDA_ATTEST")
 
 DSSE_TYPE_URI = "application/vnd.arda.attestation.v1+json"
 
-_ATTEST_SECRET = os.getenv(
-    "ARDA_ATTESTATION_SECRET", "ARDA-ATTEST-SECRET-REPLACE-IN-PRODUCTION"
-).encode()
+_env_secret = os.getenv("ARDA_ATTESTATION_SECRET")
+if _env_secret:
+    _ATTEST_SECRET = _env_secret.encode()
+else:
+    import secrets as _secrets
+    _ATTEST_SECRET = _secrets.token_hex(32).encode()
+    logger.warning("[ATTEST] ARDA_ATTESTATION_SECRET unset; using ephemeral per-process HMAC secret")
 
 
 def _pae(type_uri: str, body: bytes) -> bytes:
@@ -196,8 +200,12 @@ def verify_envelope(envelope: Dict[str, Any]) -> bool:
             logger.error(f"[ATTEST] Verification error: {e}")
             return False
     elif "sigstore" in algo:
-        logger.info("[ATTEST] Sigstore envelope — verify via `sigstore verify` CLI or API.")
-        return True  # Sigstore bundles are self-verifying via public infrastructure
+        # FAIL CLOSED: a Sigstore-labelled envelope is only trusted after
+        # real bundle verification (cosign/sigstore-go). The legacy copy
+        # of this module delegates to the backend verifier's structural+
+        # CLI checks; returning True here would forge-accept anything.
+        logger.error("[ATTEST] Sigstore envelope presented to legacy verifier; cryptographic verification unavailable here — denying.")
+        return False
     else:
         logger.error(f"[ATTEST] Unknown algorithm: {algo}")
         return False

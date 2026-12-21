@@ -41,3 +41,13 @@ morgoth_*.txt
 
 # Build artifacts
 *.zip
+
+# --- Secrets: never commit private keys (see STRENGTHENING_IMPLEMENTATION.md) ---
+*.key
+*.pem
+!*.pub
+**/keys/*.key
+node_identity.key
+arda_uki_priv.key
+ak.priv
+*.priv

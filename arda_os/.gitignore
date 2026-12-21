@@ -1,2 +1,5 @@
-# Created by pytest automatically.
-*
+# Generated/caches only. (Was: bare "*" from a pytest artefact, which silently
+# ignored every new file under arda_os/ -- including security modules.)
+__pycache__/
+*.py[cod]
+.pytest_cache/

@@ -84,22 +84,41 @@ class NodeIdentityService:
         # Ensure config dir exists
         os.makedirs(os.path.dirname(self.key_path), exist_ok=True)
         
-        # Save private key (securely in production, but here we just write it)
-        with open(self.key_path, "wb") as f:
-            f.write(self._private_key.private_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PrivateFormat.PKCS8,
-                encryption_algorithm=serialization.NoEncryption()
-            ))
+        # Save private key: encrypted at rest when
+        # ARDA_NODE_KEY_PASSPHRASE is set (preferred; source the passphrase
+        # from TPM-sealed material), otherwise plaintext but created
+        # atomically 0600 -- never briefly world-readable. Long-term the
+        # key should be TPM-resident (SPIRE tpm_devid / Keylime AK model);
+        # a committed or copied node key is a compromised node identity.
+        passphrase = os.environ.get("ARDA_NODE_KEY_PASSPHRASE")
+        if passphrase:
+            enc = serialization.BestAvailableEncryption(passphrase.encode())
+        else:
+            logger.warning("PHASE IV: node private key stored unencrypted (0600); set ARDA_NODE_KEY_PASSPHRASE to encrypt at rest")
+            enc = serialization.NoEncryption()
+        pem = self._private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=enc,
+        )
+        fd = os.open(self.key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(fd, pem)
+        finally:
+            os.close(fd)
 
     def _load_keys(self):
         """Load the private key from disk."""
         logger.info(f"PHASE IV: Loading node keypair from {self.key_path}...")
         with open(self.key_path, "rb") as f:
-            self._private_key = serialization.load_pem_private_key(
-                f.read(),
-                password=None
-            )
+            data = f.read()
+        passphrase = os.environ.get("ARDA_NODE_KEY_PASSPHRASE")
+        try:
+            self._private_key = serialization.load_pem_private_key(data, password=None)
+        except ValueError:
+            if not passphrase:
+                raise
+            self._private_key = serialization.load_pem_private_key(data, password=passphrase.encode())
 
     def _build_identity(self):
         """Derive the node's identity from its public key."""
