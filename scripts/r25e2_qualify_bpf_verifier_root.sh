@@ -53,7 +53,7 @@ echo "LIVE_PIN_DIR=/sys/fs/bpf/arda" >> "${SNAP_DIR}/ROLLBACK-STAMP"
 echo "PROBE_PIN_DIR=${PROBE_DIR}" >> "${SNAP_DIR}/ROLLBACK-STAMP"
 echo "BPF_OBJ_SHA256=$(sha256sum "$BPF_OBJ" | awk '{print $1}')" >> "${SNAP_DIR}/ROLLBACK-STAMP"
 
-ls -la /sys/fs/bpf/arda > "${SNAP_DIR}/pre_bpffs_arda.txt" 2>&1 || true
+ls -lA /sys/fs/bpf/arda > "${SNAP_DIR}/pre_bpffs_arda.txt" 2>&1 || true
 "$BPFTOOL" prog list > "${SNAP_DIR}/pre_bpftool_prog_list.txt" 2>&1 || true
 "$BPFTOOL" map list > "${SNAP_DIR}/pre_bpftool_map_list.txt" 2>&1 || true
 systemctl list-units 'arda*' --no-pager > "${SNAP_DIR}/pre_systemd_arda.txt" 2>&1 || true
@@ -81,7 +81,7 @@ fi
 rm -rf "$PROBE_DIR"
 
 # 4. Post-cleanup invariance check against pre-snapshot
-ls -la /sys/fs/bpf/arda > "${SNAP_DIR}/post_bpffs_arda.txt" 2>&1 || true
+ls -lA /sys/fs/bpf/arda > "${SNAP_DIR}/post_bpffs_arda.txt" 2>&1 || true
 "$BPFTOOL" prog list > "${SNAP_DIR}/post_bpftool_prog_list.txt" 2>&1 || true
 
 BPFFS_INVARIANT=0
