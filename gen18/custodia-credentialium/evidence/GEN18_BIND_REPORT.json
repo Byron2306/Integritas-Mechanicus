@@ -1,0 +1,250 @@
+{
+  "abi_crosscheck": {
+    "available": false,
+    "byte_exact": true,
+    "sizeof_ok": true
+  },
+  "all_passed": true,
+  "bound_modules": {
+    "custodia_credentialium": "gen18/custodia-credentialium/custodia_credentialium.py",
+    "wave1_evidence_archive": "gen16/foedus-sophia/foedus_evidence_archive.py",
+    "wave1_ringbuf_consumer": "gen18/audit-ringbuf/arda_ringbuf_consumer.py",
+    "wave2_quorum_state_writer": "gen18/quorum-state/arda_quorum_state_writer.py",
+    "wave3_foedus_projection": "tests/FOEDUS-PROJECTION-R1/foedus_projection.py",
+    "wave3_ipe_policy": "gen18/ipe-floor/arda-ipe-policy.txt",
+    "wave4_cleanroom_verifier": "gen18/portable-proofs/verify_portable_proofs.py",
+    "wave4_rats_eat_export": "gen18/portable-proofs/arda_rats_eat_export.py",
+    "wave4_tlog_tiles_export": "gen18/portable-proofs/arda_tlog_tiles_export.py"
+  },
+  "cases": [
+    {
+      "case": "01_admit_seed_gen18_round_id",
+      "detail": {
+        "gate_gen": 18,
+        "source": "round_id",
+        "wave3": "compiled:allow_mask=0x40005:sha256=4490d70db65d"
+      },
+      "expected": "ADMIT",
+      "passed": true
+    },
+    {
+      "case": "02_admit_reissue_post_reboot",
+      "detail": {
+        "boot_id": "d41e9a04-77c1-4b88-9023-1a9f0c52e774",
+        "stage": "Reissue"
+      },
+      "expected": "ADMIT",
+      "passed": true
+    },
+    {
+      "case": "03_refuse_cross_reboot_ticket_replay",
+      "detail": [
+        "headauth:ticket_boot_id_mismatch:82ca22e1-f55d-47fd-9453-5b3adf60b1c6!=d41e9a04-77c1-4b88-9023-1a9f0c52e774"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "04_refuse_cross_reboot_wave2_head_mismatch",
+      "detail": [
+        "wave2:boot_id_mismatch:82ca22e1-f55d-47fd-9453-5b3adf60b1c6!=d41e9a04-77c1-4b88-9023-1a9f0c52e774"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "05_refuse_stage_withdraw",
+      "detail": [
+        "headauth:stage_refused:Withdraw"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "06_refuse_stage_restore",
+      "detail": [
+        "headauth:stage_refused:Restore"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "07_refuse_stage_stale",
+      "detail": [
+        "headauth:stage_refused:Stale"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "08_refuse_wave2_round_id_generation_mismatch",
+      "detail": [
+        "wave2:active_generation_mismatch:17!=18"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "09_refuse_wave2_single_domain_degraded",
+      "detail": [
+        "wave2:insufficient_distinct_domains:1<2"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "10_refuse_wave2_stale_vote_age",
+      "detail": [
+        "wave2:stale_vote_age:301>300"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "11_refuse_wave2_expired_deadline",
+      "detail": [
+        "wave2:expired_quorum_deadline:100000000000<=100000000000"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "12_refuse_wave2_signed_reject_veto",
+      "detail": [
+        "wave2:quorum_not_green:quorum_ok=False,decision='deny'"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "13_wave1_exactly_once_dedup_and_conflict",
+      "detail": {
+        "conflict_raised": true,
+        "first_persisted": 4,
+        "replay_skipped": 4
+      },
+      "expected": "DEDUP_AND_CONFLICT_REFUSED",
+      "passed": true
+    },
+    {
+      "case": "14_refuse_wave1_nt03_nonzero_loss",
+      "detail": {
+        "loss_delta": 2,
+        "reasons": [
+          "wave1:nt03_loss_nonzero:2"
+        ]
+      },
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "15_wave1_accounting_invariant_mismatch",
+      "detail": {
+        "bad_acct_ok": false,
+        "bad_acct_reasons": [
+          "accounting_invariant_violation:negative_pending_drift:-2"
+        ],
+        "raised": true
+      },
+      "expected": "RAISE_ACCOUNTING_ERROR",
+      "passed": true
+    },
+    {
+      "case": "16_refuse_wave3_seraph_absolute_deny_collision",
+      "detail": {
+        "reasons": [
+          "wave3:absolute_deny_grant_attempt:LOAD_BPF"
+        ],
+        "wave3_detail": "absolute_deny_grant_attempt:LOAD_BPF"
+      },
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "17_refuse_wave3_seraph_unmandated_expansion",
+      "detail": {
+        "reasons": [
+          "wave3:projection_denied_or_unmandated:mandos=False:authority=True:allow_mask=0x0"
+        ],
+        "wave3_detail": "denied:allow_mask=0x0"
+      },
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "case": "18_wave3_ipe_floor_and_mmap_jit_invariant",
+      "detail": {
+        "audit_default_ok": true,
+        "bit18_ok": true,
+        "ipe_rc": 0,
+        "jit_fastpath_ok": true
+      },
+      "expected": "PASS",
+      "passed": true
+    },
+    {
+      "case": "19_incidentia_i_all_5_failures_refused_at_headauth",
+      "detail": {
+        "1_missing_and_personal_fallback": true,
+        "2_revoked_and_stale": true,
+        "3_world_readable_0644": true,
+        "4_symlink_to_personal_cache": true,
+        "5_single_witness_degraded_refused": true
+      },
+      "expected": "ALL_5_REFUSED",
+      "passed": true
+    },
+    {
+      "case": "20_incidentia_i_atomic_rotation_recovery_and_archive_audit",
+      "detail": {
+        "green_domains": [
+          "cloud-hf",
+          "local-acer"
+        ],
+        "new_sha256_prefix": "8b401cc29df6"
+      },
+      "expected": "RECOVERED_GREEN",
+      "passed": true
+    },
+    {
+      "case": "21_wave4_rats_eat_export_sign_and_cleanroom_verify",
+      "detail": {
+        "claims_sha256": "009687f286301daa3c7f965e67567fd4a9deff2ee6d8d45280af15764eb4b1a8",
+        "cross_boot_rejected": true,
+        "tamper_rejected": true,
+        "verify_ok": true
+      },
+      "expected": "SIGN_VERIFY_AND_TAMPER_REFUSE",
+      "passed": true
+    },
+    {
+      "case": "22_wave4_tlog_tiles_export_inclusion_and_consistency_verify",
+      "detail": {
+        "all_inclusion_ok": true,
+        "consistency_ok": true,
+        "new_root_hex": "bc7ef71e81b739e9f93872e03995907c9ef5d209d168aca8a3f0e957c8e4f162",
+        "new_size": 12,
+        "old_root_hex": "957ed3fe38060168459bf29b2d1502f9a54db3ec94e08e516c765233d9bf2f7e",
+        "old_size": 10
+      },
+      "expected": "TLOG_INCLUSION_AND_CONSISTENCY_PASS",
+      "passed": true
+    }
+  ],
+  "cases_passed": 22,
+  "cases_total": 22,
+  "integritas_mechanicus_commit": "fe6702cc1872a7dc4dde96c12a331283b39cb1d4",
+  "integritas_mechanicus_ref": "foedus-gen16-sophia-enrolment",
+  "integritas_src_layout": "in_repo",
+  "schema": "arda.probatio.r24.gen18.bind-report.v1",
+  "scope_flags": {
+    "bpf_enforcement": "UNKNOWN",
+    "execution_authority": "NONE",
+    "hardware_attestation": false,
+    "production_changes": false,
+    "soak_disturbance": false
+  },
+  "timestamp_utc": "2026-12-21T06:19:04Z",
+  "workspace": "gen18/custodia-credentialium",
+  "zero_mocked_rules": true
+}
