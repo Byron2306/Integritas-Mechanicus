@@ -1,0 +1,3 @@
+clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -Wall -Werror -Ibpf -c bpf/arda_physical_lsm.foedus-gen18.c -o /data/byron/PROBATIO-GEN18-ROLLOUT-PREP/wave1/offline-build/arda_physical_lsm.foedus-gen18.o
+/usr/sbin/bpftool gen skeleton /data/byron/PROBATIO-GEN18-ROLLOUT-PREP/wave1/offline-build/arda_physical_lsm.foedus-gen18.o name foedus_gen18 > /data/byron/PROBATIO-GEN18-ROLLOUT-PREP/wave1/offline-build/foedus_gen18.skel.h
+cc -O2 -g -Wall -Wextra -Werror -o /data/byron/PROBATIO-GEN18-ROLLOUT-PREP/wave1/offline-build/foedus_gen18_loader loader/foedus_gen18_loader.c -lbpf 

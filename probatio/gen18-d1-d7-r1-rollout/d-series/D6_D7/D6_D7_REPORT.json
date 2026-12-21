@@ -1,0 +1,184 @@
+{
+  "schema": "arda.probatio.d6_d7.report.v1",
+  "workstreams": [
+    "D6",
+    "D7"
+  ],
+  "generated_local": "2026-12-21T08:50:00+02:00",
+  "host": "Lenovo (nice -n19 ionice -c3, clean-room /tmp/d6-clean-room.*)",
+  "constraints_respected": {
+    "zero_ambient_data_byron_source_imports": true,
+    "zero_soak_disturbance": true,
+    "zero_live_spend": true,
+    "no_sudo": true,
+    "no_bpf_loads": true,
+    "no_git_push_or_pr": true,
+    "clean_room_tmp_removed": true
+  },
+  "audited_repositories": {
+    "edgek_beast": {
+      "repo": "https://github.com/Byron2306/EdgeK-BEAST.git",
+      "branch": "feat/probatio-r24-harden-r24c-ci",
+      "commit": "85b19c94304257dd05329c25fd423efa3413e23e"
+    },
+    "integritas_mechanicus_gen18": {
+      "repo": "https://github.com/Byron2306/Integritas-Mechanicus.git",
+      "branch": "feat/gen18-custodia-credentialium-wave1-4-bind",
+      "commit": "178ed56d745a817ae4dcd873ed660105ee3b807e"
+    },
+    "integritas_mechanicus_headauth": {
+      "repo": "https://github.com/Byron2306/Integritas-Mechanicus.git",
+      "branch": "feat/gen18-crystal-head-auth-r24",
+      "commit": "5a734726f83d38ebb5e6543239fb081db45a4e45"
+    }
+  },
+  "layer1_coq": {
+    "status": "PASS",
+    "coq_version": "8.20.1 (OCaml 5.3.0)",
+    "modules_compiled": 15,
+    "modules": [
+      "Reach",
+      "Crystal",
+      "Geometry",
+      "Bound",
+      "Propagate",
+      "Binding",
+      "Continuity",
+      "World",
+      "Identity",
+      "Concrete",
+      "Fundamentum",
+      "Admit",
+      "Transfer",
+      "NativeRefine",
+      "HeadAuth"
+    ],
+    "closed_under_global_context_lines": 31,
+    "coqchk_all_15_norec_rc": 0,
+    "coqchk_all_15_norec_elapsed_s": 22,
+    "user_axioms": 0,
+    "headauth_v_edgek_eq_im_headauth": true,
+    "headauth_v_sha256": "84946dc74d3f174cc82a90df8b2c42ad4656e878404e534835ce5c2e711cd101",
+    "im_headauth_standalone_coqc_rc": 1,
+    "im_headauth_standalone_note": "Fails standalone without the 14 base Coq modules (Error: Cannot find a physical path bound to logical path Reach).",
+    "coqchk_full_recursive_8_closure_rc": 0,
+    "coqchk_full_recursive_8_closure_elapsed_s": 32.88,
+    "coqchk_full_recursive_axioms": "none"
+  },
+  "layer2_native_c": {
+    "status": "PASS",
+    "compilers": {
+      "gcc": "gcc (Debian 14.2.0-19) 14.2.0",
+      "clang": "Debian clang version 19.1.7 (3+b1)"
+    },
+    "build_warnings": 0,
+    "abi_gcc_eq_clang": true,
+    "sizeof_node": 100,
+    "verify_native_track_a": {
+      "status": "PASS",
+      "verdict": "TRACK_A_NATIVE_REFINEMENT_PASS",
+      "required_path_rewrite": true,
+      "hardcoded_path": "/data/byron/PROBATIO-R24-QUAL/track_a"
+    },
+    "cross_fuzz_clean_room": {
+      "status": "PASS",
+      "verdict": "CROSS_FUZZ_PASS",
+      "transitions": 10000,
+      "topologies": 40,
+      "lane_compares": 8543,
+      "oracle_checks": 905,
+      "refusals": 5624,
+      "seconds": 6.053,
+      "lanes": [
+        "gcc_selective",
+        "gcc_dense",
+        "clang_selective",
+        "clang_dense"
+      ]
+    },
+    "asan_ubsan_sweep": {
+      "status": "PASS",
+      "verdict": "SANITIZER_SWEEP_PASS",
+      "transitions": 5000,
+      "topologies": 200,
+      "sel_dense_compares": 4265,
+      "oracle_checks": 1234,
+      "refusals": 1484,
+      "memory_errors_or_leaks": 0
+    },
+    "im_headauth_track_b": {
+      "status": "PASS",
+      "abi_quorum_v1_gcc_so_ok": true,
+      "abi_quorum_v1_clang_so_ok": true,
+      "gen18_crystal_qual": "TRACK_B_ARDA_GEN18_PASS 14 of 14",
+      "required_path_rewrite_and_so_build": true,
+      "hardcoded_path": "/data/byron/PROBATIO-R24-QUAL/track_b"
+    }
+  },
+  "layer3_arda_gen18": {
+    "status": "PASS",
+    "custodia_credentialium_unit": {
+      "passed": 7,
+      "total": 7,
+      "note": "Requires direct script execution or PYTHONPATH=gen18/custodia-credentialium"
+    },
+    "real_wave1_4_headauth_bind": {
+      "status": "PASS",
+      "verdict": "GEN18_WAVE1_4_HEADAUDIT_BIND_PASS",
+      "cases_passed": 22,
+      "cases_total": 22
+    },
+    "upstream_wave1_4_suites": {
+      "status": "PASS",
+      "total_passed": 40,
+      "total_tests": 40,
+      "suites": {
+        "gen18/audit-ringbuf/tests/test_ringbuf_and_inode_guard.py": "9/9 OK",
+        "gen18/audit-ringbuf/tests/test_ringbuf_exactly_once_dedup.py": "9/9 OK",
+        "gen18/quorum-state/tests/test_quorum_state_map.py": "14/14 OK",
+        "gen18/ipe-floor/tests/test_ipe_and_mmap_policy.py": "4/4 OK",
+        "gen18/portable-proofs/tests/test_rats_and_tlog_tiles.py": "4/4 OK"
+      }
+    }
+  },
+  "layer4_seals_and_hygiene": {
+    "status": "PASS",
+    "secret_hits": 0,
+    "private_ip_hits": 0,
+    "tracked_compiled_binaries": 0,
+    "im_gen18_sha256sums_verified": "7/7 OK (from gen18/custodia-credentialium/)",
+    "im_gen18_master_seal": "e19c3494937ab53ab92089e8b169fab08605c19a9544b7e98a6040b3dc9f3867",
+    "edgek_evidence_jsons_valid": 5,
+    "edgek_evidence_sha256sums_seals": {
+      "LIVE_SHA256SUMS": "7907b9aee6e1ca274eba892e40837bbadd30dc8142cbbfd1fed40df1087cf809",
+      "QUAL_SHA256SUMS": "0cd56ab2c7d4c27efaf33c2d89e76319977f1419969eeaf8aa174ea84e4a8857",
+      "R24B_SHA256SUMS": "534da21fe2d62a01803017bc903abeae32bcc17abb272e18526cbcbb328619db",
+      "R24C_SHA256SUMS": "7ada1cb1c87fb98528b1ab7795cbe72fc279fc06f3cca59026097b8f77968393",
+      "SIGKILL_SHA256SUMS": "dafef1438e607d62fac69fe42b56921cc8c124e7ca1538ba35f5921c222d1148",
+      "TRACK_A_HARDEN_SHA256SUMS": "dbcf5c8cb6bcfaad1c10abc9d35ddc0db98a8fe30606f5bb5c338b7bbbb44cde"
+    }
+  },
+  "sibling_d_series_verification": {
+    "D4_D5": {
+      "status": "INDEPENDENTLY_VERIFIED_PASS",
+      "workspace": "/data/byron/PROBATIO-D-SERIES/D4_D5",
+      "sha256sums_verified": "8/8 OK",
+      "master_seal": "0234641195d37156c0427abe921d64db35f82ca09edbf2d5c6fbf7959ebddcbc",
+      "coqchk_all_15_modules_rc": 0,
+      "coq_axioms": 0,
+      "d4_bijection": "28/28",
+      "d4_real_bind": "22/22",
+      "d5_adversarial": "8/8",
+      "d5_sigkill": "12/12"
+    },
+    "D1_D3": {
+      "status": "NOT_YET_LANDED",
+      "workspace": "/data/byron/PROBATIO-D-SERIES/D1_D3",
+      "note": "D1_D3_REPORT.json and SHA256SUMS were not yet present at D6/D7 seal time (D1_INVENTORY.json and coq/ build scripts were in progress). Ready for a quick final verification pass once D1_D3 seals."
+    }
+  },
+  "repro_gaps_count": 8,
+  "repro_gaps_file": "D6_REPRO_GAPS.md",
+  "standalone_runner": "repro_all.sh",
+  "verdict": "D6_D7_CLEAN_ROOM_QUALIFICATION_PASS_WITH_DOCUMENTED_GAPS"
+}

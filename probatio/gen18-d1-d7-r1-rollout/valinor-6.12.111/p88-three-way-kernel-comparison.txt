@@ -1,0 +1,137 @@
+=== P88 THREE-WAY KERNEL COMPARISON ===
+2026-10-18T13:51:55+02:00
+
+=== RUNNING KERNEL ===
+Linux debian 6.12.111-valinor #1 SMP PREEMPT_DYNAMIC Wed Oct  7 23:23:01 SAST 2026 x86_64 GNU/Linux
+
+=== KERNEL IMAGE IDENTITIES ===
+--- A: /boot/vmlinuz-6.12.111-valinor
+550802122775e251e60aabfbb16633a9bc672180a9020d9d7e265f92756a5265  /boot/vmlinuz-6.12.111-valinor
+/boot/vmlinuz-6.12.111-valinor: Linux kernel x86 boot executable, bzImage, version 6.12.111-valinor (byron@debian) #1 SMP PREEMPT_DYNAMIC Wed Oct  7 23:23:01 SAST 2026, RO-rootFS, Normal VGA, setup size 512*39, syssize 0xb8220, jump 0x26c 0x8cd88ec0fc8cd239 instruction, protocol 2.15, from protected-mode code at offset 0x2cc 0xb4a4be bytes ZST compressed, relocatable, handover offset 0xb6eae0, legacy 64-bit entry point, can be above 4G, 32-bit EFI handoff entry point, 64-bit EFI handoff entry point, EFI kexec boot support, xloadflags bit 5, max cmdline size 2047, init_size 0x37ee000
+bytes=12089416 modified=2026-10-15 16:22:06.341969442 +0200
+--- B: /data/byron/arda-gen11-forge/build-gen11-clean/arch/x86/boot/bzImage
+27d15e03aa9e43e5d51451d8b49824ff2ac1c26ac3d6c741fb67d3a488c79595  /data/byron/arda-gen11-forge/build-gen11-clean/arch/x86/boot/bzImage
+/data/byron/arda-gen11-forge/build-gen11-clean/arch/x86/boot/bzImage: Linux kernel x86 boot executable, bzImage, version 6.12.111-valinor-gen11 (byron@debian) #1 SMP PREEMPT_DYNAMIC Fri Oct 16 21:15:30 SAST 2026, RO-rootFS, Normal VGA, setup size 512*39, syssize 0xb8220, jump 0x26c 0x8cd88ec0fc8cd239 instruction, protocol 2.15, from protected-mode code at offset 0x2cc 0xb4a408 bytes ZST compressed, relocatable, handover offset 0xb6ea20, legacy 64-bit entry point, can be above 4G, 32-bit EFI handoff entry point, 64-bit EFI handoff entry point, EFI kexec boot support, xloadflags bit 5, max cmdline size 2047, init_size 0x37ee000
+bytes=12087808 modified=2026-10-16 21:16:35.495088906 +0200
+--- C: /data/byron/valinor-nvidia-build/build/arch/x86/boot/bzImage
+IMAGE_ABSENT
+
+=== CONFIGURATION HASHES ===
+--- A: /boot/config-6.12.111-valinor
+4a9329aec26c6b2beea7dae3a33bf09ca4b3e95b942ccfc4ef377c5d14054e5a  /boot/config-6.12.111-valinor
+--- B: /data/byron/arda-gen11-forge/build-gen11-clean/.config
+4cdfa5c015bebb5102f4318a1b3720e828678ec5bcd44f5b7e4028e3abb21050  /data/byron/arda-gen11-forge/build-gen11-clean/.config
+--- C: /data/byron/valinor-nvidia-build/build/.config
+4a9329aec26c6b2beea7dae3a33bf09ca4b3e95b942ccfc4ef377c5d14054e5a  /data/byron/valinor-nvidia-build/build/.config
+
+=== THREE-WAY CONFIGURATION DIFFERENCES ===
+CONFIG_KEYS: 9505
+DIFFERENCES: 1
+CONFIG_LOCALVERSION: PRODUCTION="" | GEN11_NVIDIA="-valinor-gen11" | NVIDIA_550_ABI=""
+
+=== MODULE SYMBOL TABLES ===
+--- B
+26733 /data/byron/arda-gen11-forge/build-gen11-clean/Module.symvers
+0x0eceb626	module_layout	vmlinux	EXPORT_SYMBOL	
+2543b41e7498330e2dc1853917e7866956ca1d719399a905373420f423df426d  /data/byron/arda-gen11-forge/build-gen11-clean/Module.symvers
+--- C
+26733 /data/byron/valinor-nvidia-build/build/Module.symvers
+0x0eceb626	module_layout	vmlinux	EXPORT_SYMBOL	
+2543b41e7498330e2dc1853917e7866956ca1d719399a905373420f423df426d  /data/byron/valinor-nvidia-build/build/Module.symvers
+
+=== B VS C EXPORTED SYMBOL DIFFERENCES ===
+GEN11_SYMBOLS: 26733
+NVIDIA550_ABI_SYMBOLS: 26733
+COMMON_SYMBOLS: 26733
+CRC_MISMATCHES: 0
+GEN11_ONLY: 0
+NVIDIA550_ABI_ONLY: 0
+
+=== NVIDIA 550 MODULE VERMAGIC ===
+--- nvidia-drm.ko
+6.12.111-valinor SMP preempt mod_unload modversions 
+Valinor NVIDIA Kernel Modules
+--- nvidia.ko
+6.12.111-valinor SMP preempt mod_unload modversions 
+Valinor NVIDIA Kernel Modules
+--- nvidia-modeset.ko
+6.12.111-valinor SMP preempt mod_unload modversions 
+Valinor NVIDIA Kernel Modules
+--- nvidia-peermem.ko
+6.12.111-valinor SMP preempt mod_unload modversions 
+Valinor NVIDIA Kernel Modules
+--- nvidia-uvm.ko
+6.12.111-valinor SMP preempt mod_unload modversions 
+Valinor NVIDIA Kernel Modules
+
+=== ARDA CURRENT GRADE ===
+{
+  "active_generation": 11,
+  "active_manifest_id": "measured-213b10238d7c4e73bbeccb0169f7cc94",
+  "boundary": "software OS-grade production milestone",
+  "failures": [
+    "hardware:remote_verifier_signed_fresh"
+  ],
+  "hardware_checks": {
+    "efi_lockdown": true,
+    "manufacturer_rooted_tpm": true,
+    "remote_verifier_signed_fresh": false,
+    "required_pcrs_present": true,
+    "secure_boot_enabled": true,
+    "setup_mode_disabled": true,
+    "signed_verdict_green": true,
+    "signed_verdict_present": true,
+    "software_os_grade": true,
+    "software_state_bound": true,
+    "tpm_quote_verified": true,
+    "valinor_kernel": true
+  },
+  "hardware_rooted_os_grade": false,
+  "ok": false,
+  "remote_verifier_signed_fresh": false,
+  "signed_verdict_green": true,
+  "signed_verdict_present": true,
+  "software_checks": {
+    "active_measured_identity": true,
+    "authoritative_maps_present": true,
+    "bpf_authoritative": true,
+    "constitutional_redlines_present": true,
+    "fsverity_strict": true,
+    "live_scoped_strict": true,
+    "policy_projection_non_empty": true
+  },
+  "software_os_grade": true,
+  "verdict_age_seconds": 81104.610896,
+  "verdict_path": "/var/lib/arda/verifier/latest-verdict.json",
+  "verifier_public_key": "/etc/arda/verifier/verifier-key.pub.pem",
+  "verifier_signature_error": null,
+  "verifier_signature_verified": true
+}
+
+=== RING0 GENERATION ===
+{
+  "active_generation": {
+    "cgroup_kernel_id": 2521,
+    "generation": 11
+  },
+  "current_cgroup_kernel_id": 2521,
+  "enforcement_mode": "scoped_strict",
+  "generation": 11,
+  "manifest_id": "measured-213b10238d7c4e73bbeccb0169f7cc94",
+  "measured_exec_count": 131,
+  "ok": true,
+  "policy_generation": "ARDA-POLICY-V1@1.1.0",
+  "policy_state": {
+    "generation_hash_prefix": 13745055897814023361,
+    "projection_flags": 1,
+    "redline_rule_count": 7
+  },
+  "redline_rule_count": 7,
+  "source_cgroup_kernel_id": 52763,
+  "verity_identity_count": 131
+}
+
+=== DISK SPACE ===
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p5  132G   45G   81G  36% /
+/dev/nvme0n1p3  319G  215G  101G  69% /data

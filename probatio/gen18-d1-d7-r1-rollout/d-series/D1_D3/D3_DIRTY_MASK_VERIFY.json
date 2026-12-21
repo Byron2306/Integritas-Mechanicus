@@ -1,0 +1,24 @@
+{
+  "task": "D3_DIRTY_MASK_VERIFY",
+  "seed": 2026122103,
+  "compilers_verified": [
+    "gcc 14.2.0 -O2",
+    "clang 19.1.7 -O2"
+  ],
+  "elapsed_seconds": 0.72,
+  "stats": {
+    "edits_verified": 2000,
+    "topologies": 40,
+    "exact_mask_matches_gcc": 2000,
+    "exact_mask_matches_clang": 2000,
+    "exact_return_count_matches": 2000,
+    "dense_parity_matches": 201,
+    "noop_only_batches": 432,
+    "shared_port_rewires": 194,
+    "disconnect_rewires": 300,
+    "total_dirty_nodes": 159305,
+    "total_clean_nodes": 164845,
+    "mismatches": 0
+  },
+  "verdict": "D3_DIRTY_MASK_PARITY_PASS"
+}

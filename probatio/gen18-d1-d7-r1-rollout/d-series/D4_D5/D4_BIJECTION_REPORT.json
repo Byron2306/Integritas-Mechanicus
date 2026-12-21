@@ -1,0 +1,231 @@
+{
+  "all_bijection_ok": true,
+  "bijection_checks_passed": 28,
+  "bijection_checks_total": 28,
+  "checks": [
+    {
+      "bijection_ok": true,
+      "case": "01_admit_seed_gen18_round_id",
+      "coq_admit": true,
+      "coq_theorem": "gen18_authenticated_admit_implies_safe_byte",
+      "real_admit": true
+    },
+    {
+      "bijection_ok": true,
+      "case": "02_admit_reissue_post_reboot",
+      "coq_admit": true,
+      "coq_theorem": "gen18_authenticated_admit_implies_safe_byte",
+      "real_admit": true
+    },
+    {
+      "bijection_ok": true,
+      "case": "03_refuse_cross_reboot_ticket_replay",
+      "coq_admit": false,
+      "coq_theorem": "cross_reboot_snapshot_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "04_refuse_cross_reboot_wave2_head_mismatch",
+      "coq_admit": false,
+      "coq_theorem": "degraded_or_stale_head_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "05_refuse_stage_withdraw",
+      "coq_admit": false,
+      "coq_theorem": "cross_reboot_withdrawal_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "06_refuse_stage_restore",
+      "coq_admit": false,
+      "coq_theorem": "cross_reboot_withdrawal_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "07_refuse_stage_stale",
+      "coq_admit": false,
+      "coq_theorem": "cross_reboot_withdrawal_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "08_refuse_wave2_round_id_generation_mismatch",
+      "coq_admit": false,
+      "coq_theorem": "degraded_or_stale_head_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "09_refuse_wave2_single_domain_degraded",
+      "coq_admit": false,
+      "coq_theorem": "degraded_or_stale_head_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "10_refuse_wave2_stale_vote_age",
+      "coq_admit": false,
+      "coq_theorem": "degraded_or_stale_head_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "11_refuse_wave2_expired_deadline",
+      "coq_admit": false,
+      "coq_theorem": "degraded_or_stale_head_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "12_refuse_wave2_signed_reject_veto",
+      "coq_admit": false,
+      "coq_theorem": "degraded_or_stale_head_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "13_wave1_dedup_conflict_refused",
+      "coq_admit": false,
+      "coq_theorem": "nt03_loss_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "14_refuse_wave1_nt03_nonzero_loss",
+      "coq_admit": false,
+      "coq_theorem": "nt03_loss_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "15_wave1_accounting_invariant_refused",
+      "coq_admit": false,
+      "coq_theorem": "nt03_loss_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "16_refuse_wave3_seraph_absolute_deny_collision",
+      "coq_admit": false,
+      "coq_theorem": "seraph_expansion_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "17_refuse_wave3_seraph_unmandated_expansion",
+      "coq_admit": false,
+      "coq_theorem": "seraph_expansion_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "18_refuse_wave3_ipe_floor_violation",
+      "coq_admit": false,
+      "coq_theorem": "seraph_expansion_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "19a_incidentia_missing_and_personal_fallback",
+      "coq_admit": false,
+      "coq_theorem": "custodia_violation_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "19b_incidentia_revoked_and_stale_token",
+      "coq_admit": false,
+      "coq_theorem": "custodia_violation_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "19c_incidentia_world_readable_0644",
+      "coq_admit": false,
+      "coq_theorem": "custodia_violation_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "19d_incidentia_symlink_to_personal_cache",
+      "coq_admit": false,
+      "coq_theorem": "custodia_violation_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "19e_incidentia_single_witness_degraded_refused",
+      "coq_admit": false,
+      "coq_theorem": "custodia_violation_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "19f_custodia_insecure_dir_0755_refused",
+      "coq_admit": false,
+      "coq_theorem": "custodia_violation_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "20_incidentia_atomic_rotation_recovery",
+      "coq_admit": true,
+      "coq_theorem": "gen18_authenticated_admit_implies_safe_byte",
+      "real_admit": true
+    },
+    {
+      "bijection_ok": true,
+      "case": "21a_wave4_eat_tampered_claims_refused",
+      "coq_admit": false,
+      "coq_theorem": "unauthenticated_eat_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "21b_wave4_eat_cross_boot_refused",
+      "coq_admit": false,
+      "coq_theorem": "unauthenticated_eat_refused",
+      "real_admit": false
+    },
+    {
+      "bijection_ok": true,
+      "case": "22_wave4_c2sp_merkle_unbound_refused",
+      "coq_admit": false,
+      "coq_theorem": "unauthenticated_eat_refused",
+      "real_admit": false
+    }
+  ],
+  "coq_file": "/data/byron/PROBATIO-D-SERIES/D4_D5/coq/HeadAuth.v",
+  "coq_record_fields": [
+    "ge_nt03_loss_count",
+    "ge_nt03_dedup_ok",
+    "ge_abi_version",
+    "ge_quorum_ok",
+    "ge_decision_allow",
+    "ge_distinct_domains",
+    "ge_vote_age_s",
+    "ge_max_vote_age_s",
+    "ge_now_ns",
+    "ge_expires_ns",
+    "ge_boot_id",
+    "ge_active_gen",
+    "ge_seraph_non_expansion",
+    "ge_ipe_floor_ok",
+    "ge_eat_sig_valid",
+    "ge_eat_claims_bound",
+    "ge_c2sp_merkle_bound",
+    "ge_custodia_root_0700",
+    "ge_custodia_file_0600",
+    "ge_custodia_no_personal_cache",
+    "ge_custodia_quorum_2of2"
+  ],
+  "coq_record_fields_count": 21,
+  "real_bind_cases_passed": 22,
+  "real_bind_cases_total": 22,
+  "schema": "arda.probatio.d4.bijection.v1"
+}

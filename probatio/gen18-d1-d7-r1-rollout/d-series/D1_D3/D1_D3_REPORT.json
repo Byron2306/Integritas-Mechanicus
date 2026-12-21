@@ -1,0 +1,156 @@
+{
+  "workstream": "PROBATIO-D-SERIES / D1-D3",
+  "generated_local": "2026-12-21T08:58:51+02:00",
+  "evidence_root": "/data/byron/PROBATIO-D-SERIES/D1_D3",
+  "D1_inventory": {
+    "file": "D1_INVENTORY.json",
+    "roots_scanned_count": 104,
+    "total_artifacts": 2251,
+    "summary_by_filename": {
+      "Admit.v": {
+        "total": 431,
+        "identical": 287,
+        "diverged": 144,
+        "unique_sha256_count": 3
+      },
+      "Concrete.v": {
+        "total": 435,
+        "identical": 38,
+        "diverged": 397,
+        "unique_sha256_count": 3
+      },
+      "NativeRefine.v": {
+        "total": 2,
+        "identical": 2,
+        "diverged": 0,
+        "unique_sha256_count": 1
+      },
+      "Propagate.v": {
+        "total": 439,
+        "identical": 439,
+        "diverged": 0,
+        "unique_sha256_count": 1
+      },
+      "Reach.v": {
+        "total": 442,
+        "identical": 442,
+        "diverged": 0,
+        "unique_sha256_count": 1
+      },
+      "Transfer.v": {
+        "total": 430,
+        "identical": 20,
+        "diverged": 410,
+        "unique_sha256_count": 12
+      },
+      "graph.c": {
+        "total": 43,
+        "identical": 42,
+        "diverged": 1,
+        "unique_sha256_count": 2
+      },
+      "libgraph*.so": {
+        "total": 3,
+        "identical": 3,
+        "diverged": 0,
+        "unique_sha256_count": 2
+      },
+      "split.bin": {
+        "total": 26,
+        "identical": 26,
+        "diverged": 0,
+        "unique_sha256_count": 1
+      }
+    },
+    "canonical_graph_c_sha256": "d11ac133ef57e19a849f857d4faee2163efeb4ac09ea3aa9b1195aedd6c7aa08",
+    "diverged_graph_c": [
+      {
+        "path": "/data/byron/PROBATIO-R23H.7hl3_o8k/extension/graph.c",
+        "size": 2369,
+        "sha256": "1e91ebc5e07ae03f09e0954f0bbd4353f1249bbc5e40561e51ecf634e2c9fb6d"
+      }
+    ]
+  },
+  "D2_correspondence": {
+    "matrix_file": "D2_CORRESPONDENCE.md",
+    "coq_file": "coq/NativeRefine.v",
+    "coq_sha256": "e457cc0030d72730a00ca8ff1e2dd19165547914cb68526c3e79ea93eef5cbb4",
+    "theorems_closed": [
+      "NativeRefine.c_op_refines",
+      "NativeRefine.c_sweep_refines",
+      "NativeRefine.c_compute_step_refines",
+      "NativeRefine.c_make_graph_wf",
+      "NativeRefine.c_make_graph_refines_dense",
+      "NativeRefine.c_failed_latch_refuses",
+      "NativeRefine.c_validate_batch_atomic",
+      "NativeRefine.c_apply_edits_preserves_wf",
+      "NativeRefine.c_apply_edits_marks_changed",
+      "NativeRefine.c_selective_pass_matches_dense",
+      "NativeRefine.c_admitted_transfer_refines",
+      "NativeRefine.c_historical_transfer_refines"
+    ],
+    "closed_under_global_context_count": 12,
+    "axioms": 0,
+    "tcb_boundary": "CompCert/VST not installed; Coq/coqchk proves C-machine model refinement with 0 axioms, while GCC 14.2.0 / Clang 19.1.7 codegen, OpenSSL 3 EVP_sha256, and libc heap/snprintf are verified differentially and under ASan+UBSan."
+  },
+  "D3_dirty_schedule": {
+    "coq_file": "coq/DirtySchedule.v",
+    "coq_sha256": "d8e04a4402a27d8bb6dc75097bf264e335b4ae34b5f71d3ff0ef55210b99c3a5",
+    "theorems_closed": [
+      "DirtySchedule.child_of_c_iff_uses",
+      "DirtySchedule.c_dirty_covers_reach",
+      "DirtySchedule.c_dirty_exact_reach",
+      "DirtySchedule.c_clean_node_unchanged",
+      "DirtySchedule.c_native_dirty_schedule_refines_dense"
+    ],
+    "closed_under_global_context_count": 5,
+    "axioms": 0,
+    "coq_version": "Coq 8.20.1 (pinned /data/byron/PROBATIO-R24-QUAL/.coqroot)",
+    "coqchk_modules": [
+      "World",
+      "Identity",
+      "Concrete",
+      "Fundamentum",
+      "Admit",
+      "Transfer",
+      "HeadAuth",
+      "NativeRefine",
+      "DirtySchedule"
+    ],
+    "coqchk_exit_code": 0,
+    "coqchk_stderr_bytes": 0,
+    "total_closed_under_global_context_all_16_modules": 44,
+    "dirty_mask_differential": {
+      "task": "D3_DIRTY_MASK_VERIFY",
+      "seed": 2026122103,
+      "compilers_verified": [
+        "gcc 14.2.0 -O2",
+        "clang 19.1.7 -O2"
+      ],
+      "elapsed_seconds": 0.72,
+      "stats": {
+        "edits_verified": 2000,
+        "topologies": 40,
+        "exact_mask_matches_gcc": 2000,
+        "exact_mask_matches_clang": 2000,
+        "exact_return_count_matches": 2000,
+        "dense_parity_matches": 201,
+        "noop_only_batches": 432,
+        "shared_port_rewires": 194,
+        "disconnect_rewires": 300,
+        "total_dirty_nodes": 159305,
+        "total_clean_nodes": 164845,
+        "mismatches": 0
+      },
+      "verdict": "D3_DIRTY_MASK_PARITY_PASS"
+    }
+  },
+  "scope_flags": {
+    "execution_authority": "NONE",
+    "production_changes": false,
+    "hardware_attestation": false,
+    "bpf_enforcement": "UNKNOWN",
+    "live_soak_touched": false,
+    "pushed": false
+  }
+}

@@ -1,0 +1,265 @@
+{
+  "generated_at_utc": "2026-12-21T07:13:44Z",
+  "live_readonly_comparison": {
+    "host": "debian (Valinor / Lenovo)",
+    "legacy_exit_code": 0,
+    "legacy_report": {
+      "already_verified": {
+        "bpf_map_capacity_ok": true,
+        "bpf_map_capacity_status": "ok",
+        "ledger_integrity_ok": false,
+        "ledger_status": "permission_denied_no_sudo",
+        "multi_boot_continuity_ok": true,
+        "ok": true,
+        "service_stability_ok": true
+      },
+      "foedus_protected_inode_map": {
+        "expected": 13,
+        "free_rows": 243,
+        "map_name": "foedus_protected_inode_map",
+        "max_entries": 256,
+        "minimum_free_rows": 64,
+        "missing": 0,
+        "ok": true,
+        "orphans": 0,
+        "peak_free_rows_during_rotation": 243,
+        "reasons": [],
+        "resident": 13,
+        "rotation_transition_headroom": 0,
+        "status": "ok"
+      },
+      "ledger": {
+        "ok": false,
+        "path": "/var/lib/arda/qualification/soak-history.jsonl",
+        "reasons": [
+          "permission_denied_no_sudo"
+        ],
+        "records": 0,
+        "status": "permission_denied_no_sudo"
+      },
+      "multi_boot": {
+        "boot_ids": [
+          "c936fe08-7699-44ab-958e-26989d7c0979",
+          "b5238f33-2e58-493a-af4f-5447dd7a3063",
+          "9e545504-f5e6-484c-b2a0-eff558427943",
+          "f75ccee0-4294-4612-83a5-635d423fccf8",
+          "82ca22e1-f55d-47fd-9453-5b3adf60b1c6"
+        ],
+        "ok": true,
+        "pinned_manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+        "pinned_manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+        "pinned_pcr11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+        "reasons": [],
+        "rekor_anchored_boots": 3,
+        "total_boots": 5
+      },
+      "overall_ok": true,
+      "schema": "arda.qualification.soak_verification_report.v1",
+      "services": {
+        "checked_units": 10,
+        "ok": true,
+        "reasons": [],
+        "units": {
+          "arda-acer-reciprocal-verifier.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-foedus-protected-inodes.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "exited"
+          },
+          "arda-gen10-guardian.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-gen10-recovery-watchdog.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-quorum-routine.timer": {
+            "active_state": "active",
+            "sub_state": "waiting"
+          },
+          "arda-ring0-verify.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "exited"
+          },
+          "arda-ring0.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-soak-recorder.timer": {
+            "active_state": "active",
+            "sub_state": "waiting"
+          },
+          "arda-sophia-retire.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "exited"
+          },
+          "arda-sophia.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          }
+        }
+      },
+      "sustained_soak_window": {
+        "min_soak_hours_requested": 0.0,
+        "min_soak_target_met": false,
+        "observed_boots": null,
+        "observed_hours": null,
+        "observed_records": 0,
+        "observed_rounds": null,
+        "require_soak_target": false,
+        "status": "unreadable_without_sudo",
+        "target_72h_met": false,
+        "target_7d_met": false
+      }
+    },
+    "note": "Live ledger /var/lib/arda/qualification/soak-history.jsonl is 0750 root:root (permission_denied_no_sudo). Notice legacy verify_soak.py returns overall_ok=true when non-root cannot read the ledger, whereas verify_soak_r1.py fails closed (rollout_eligible=false, exit 1) until root-readable ledger evidence and explicit policy acceptance are provided.",
+    "r1_exit_code": 1,
+    "r1_report": {
+      "blocking_reasons": [
+        "permission_denied_no_sudo",
+        "permission_denied_no_sudo",
+        "policy_not_explicitly_accepted",
+        "policy_accepted_by_missing",
+        "policy_accepted_at_missing"
+      ],
+      "bpf_capacity": {
+        "free_rows": 243,
+        "max_entries": 256,
+        "min_free_rows": 64,
+        "ok": true,
+        "path": "/var/log/arda/aeternitas-foedus-rollout-20261220T135822Z/reconcile-receipt.json",
+        "reasons": [],
+        "resident": 13,
+        "source": "reconcile_receipt",
+        "status": "PASS"
+      },
+      "epoch_technical_ok": false,
+      "evaluated_at_utc": "2026-12-21T07:13:44Z",
+      "ledger": {
+        "chain_ok": false,
+        "chain_reasons": [
+          "permission_denied_no_sudo"
+        ],
+        "epoch_ok": false,
+        "epoch_reasons": [
+          "permission_denied_no_sudo"
+        ],
+        "path": "/var/lib/arda/qualification/soak-history.jsonl",
+        "records": 0,
+        "status": "permission_denied_no_sudo"
+      },
+      "multi_boot": {
+        "boot_ids": [
+          "9e545504-f5e6-484c-b2a0-eff558427943",
+          "b5238f33-2e58-493a-af4f-5447dd7a3063",
+          "c936fe08-7699-44ab-958e-26989d7c0979"
+        ],
+        "ok": true,
+        "pinned_manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+        "pinned_manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+        "pinned_pcr11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863",
+        "reasons": [],
+        "rekor_anchored_boots": 3,
+        "rekor_log_indices": [
+          319617239,
+          321731643,
+          323164322
+        ],
+        "status": "PASS"
+      },
+      "policy_acceptance": {
+        "ok": false,
+        "policy_accepted": false,
+        "policy_accepted_at": null,
+        "policy_accepted_by": null,
+        "reasons": [
+          "policy_not_explicitly_accepted",
+          "policy_accepted_by_missing",
+          "policy_accepted_at_missing"
+        ]
+      },
+      "require_runtime_checks": true,
+      "rollout_eligible": false,
+      "runtime_checks_ok": true,
+      "schema": "arda.qualification.soak_verification_r1.v1",
+      "services": {
+        "checked_units": 10,
+        "ok": true,
+        "reasons": [],
+        "status": "PASS",
+        "units": {
+          "arda-acer-reciprocal-verifier.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-foedus-protected-inodes.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "exited"
+          },
+          "arda-gen10-guardian.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-gen10-recovery-watchdog.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-quorum-routine.timer": {
+            "active_state": "active",
+            "sub_state": "waiting"
+          },
+          "arda-ring0-verify.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "exited"
+          },
+          "arda-ring0.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          },
+          "arda-soak-recorder.timer": {
+            "active_state": "active",
+            "sub_state": "waiting"
+          },
+          "arda-sophia-retire.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "exited"
+          },
+          "arda-sophia.service": {
+            "active_state": "active",
+            "n_restarts": 0,
+            "sub_state": "running"
+          }
+        }
+      }
+    },
+    "run_as_user": "byron",
+    "sudo_used": false
+  },
+  "schema": "arda.qualification.r1_verification_report.v1",
+  "unit_and_synthetic_tests": {
+    "failed": 0,
+    "negative_and_runtime_tests_count": 8,
+    "original_6_synthetic_experiments_covered": true,
+    "passed": 14,
+    "suite": "test_verify_soak_r1.py",
+    "total_tests": 14
+  }
+}

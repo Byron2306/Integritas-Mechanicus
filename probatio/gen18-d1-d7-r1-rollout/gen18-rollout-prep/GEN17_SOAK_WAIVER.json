@@ -1,0 +1,138 @@
+{
+  "schema": "arda.qualification.gen17_soak_waiver.v1",
+  "waiver_id": "ARDA-GEN17-WAIVER-OPTION-B-20261221",
+  "decision": "OPTION_B_WAIVE_REMAINING_GEN17_SOAK_AND_SOAK_GEN18_UNDER_R1",
+  "authorized_by": "Byron Bunt",
+  "authorized_at_sast": "2026-12-21T09:03:00+02:00",
+  "authorized_at_utc": "2026-12-21T07:03:00Z",
+  "captured_at_sast": "2026-12-21T09:09:57+02:00",
+  "captured_at_utc": "2026-12-21T07:09:57Z",
+  "host": "debian (Valinor / Lenovo)",
+  "preservation_guarantee": {
+    "original_ledger_path": "/var/lib/arda/qualification/soak-history.jsonl",
+    "original_ledger_mutated": false,
+    "original_hash_chain_preserved": true,
+    "legacy_verifier_preserved": true,
+    "legacy_verifier_sha256": "9df7c6291e38e61064450ede36af338673464223c5fdc6192ebfc0a91bca0376",
+    "legacy_verifier_ref_copy": "/data/byron/PROBATIO-GEN18-ROLLOUT-PREP/verify_soak_legacy_ref.py"
+  },
+  "directly_verified_readonly_non_root": {
+    "verified_as_user": "byron",
+    "sudo_used": false,
+    "active_boot_id": "82ca22e1-f55d-47fd-9453-5b3adf60b1c6",
+    "multi_boot_continuity": {
+      "ok": true,
+      "total_boots": 5,
+      "rekor_anchored_boots": 3,
+      "boot_ids": [
+        "c936fe08-7699-44ab-958e-26989d7c0979",
+        "b5238f33-2e58-493a-af4f-5447dd7a3063",
+        "9e545504-f5e6-484c-b2a0-eff558427943",
+        "f75ccee0-4294-4612-83a5-635d423fccf8",
+        "82ca22e1-f55d-47fd-9453-5b3adf60b1c6"
+      ],
+      "rekor_log_indices": [
+        319617239,
+        321731643,
+        323164322
+      ],
+      "pinned_manifest_id": "measured-6524e9b6e6264525a57af8a4636cdda9",
+      "pinned_manifest_digest": "sha256:bb449535afa0cf7a1633f82088f684b51b3b769234395a2d4bc07362784356fe",
+      "pinned_pcr11": "7c4919b6e8951898640fd7ec46fb2726fbeed3d0ef0b341a4cb8603fe3f15863"
+    },
+    "service_stability": {
+      "ok": true,
+      "checked_units": 10,
+      "all_services_n_restarts_zero": true,
+      "timers_active_waiting": [
+        "arda-soak-recorder.timer",
+        "arda-quorum-routine.timer"
+      ]
+    },
+    "quorum_enforcement_config": {
+      "path": "/etc/arda/quorum/enforcement.json",
+      "mode": "mandatory",
+      "fail_closed": true,
+      "min_approvals": 2,
+      "min_distinct_domains": 2,
+      "max_vote_age_s": 600,
+      "pinned_policy_id": "arda-gen16-quorum-routine-v2-acer0502",
+      "pinned_policy_sha256": "8daeb859375a105b36423ab4b152c03a84fa54ece65ab14239445c19b54ddeff"
+    },
+    "sophia_profile": {
+      "path": "/etc/arda/foedus/sophia-effects.json",
+      "profile": "gen17"
+    },
+    "aeternitas_rollout_boundary": {
+      "stamp": "20261220T135822Z",
+      "reconcile_receipt_path": "/var/log/arda/aeternitas-foedus-rollout-20261220T135822Z/reconcile-receipt.json",
+      "completed_utc": "2026-12-20T13:59:15Z",
+      "completed_sast": "2026-12-20T15:59:15+02:00",
+      "bpf_map_name": "foedus_protected_inode_map",
+      "resident_after": 13,
+      "free_rows": 243,
+      "max_entries": 256,
+      "minimum_free_rows": 64,
+      "ok": true
+    },
+    "live_ledger_non_root_access": {
+      "path": "/var/lib/arda/qualification/soak-history.jsonl",
+      "directory_mode": "0750 root:root",
+      "status": "permission_denied_no_sudo",
+      "root_capture_deferred_to": "gen18_rollout_stage.sh Phase 1 (pre-write root snapshot)"
+    }
+  },
+  "historical_ledger_observations": {
+    "provenance": "reported_prior_observation_pending_root_capture",
+    "note": "Exact seq/timestamps from prior root MidSoak inspection; gen18_rollout_stage.sh captures and seals the exact root-verified ledger count, hash-chain status, and tail SHA-256 before staging any Gen18 file.",
+    "historical_drift_count": 4,
+    "transitions": [
+      {
+        "seq": 12,
+        "event": "entered_degraded_state",
+        "sast": "2026-12-20T08:34:00+02:00",
+        "utc": "2026-12-20T06:34:00Z"
+      },
+      {
+        "seq": 14,
+        "event": "recovered",
+        "sast": "2026-12-20T08:54:00+02:00",
+        "utc": "2026-12-20T06:54:00Z"
+      },
+      {
+        "seq": 64,
+        "event": "entered_insufficient_quorum_incidentia_i",
+        "sast": "2026-12-20T17:18:00+02:00",
+        "utc": "2026-12-20T15:18:00Z"
+      },
+      {
+        "seq": 67,
+        "event": "recovered_2of2_green",
+        "sast": "2026-12-20T17:48:56+02:00",
+        "utc": "2026-12-20T15:48:56Z"
+      }
+    ],
+    "post_recovery_green_streak": {
+      "started_sast": "2026-12-20T17:48:56+02:00",
+      "started_utc": "2026-12-20T15:48:56Z",
+      "elapsed_hours_at_waiver_capture": 15.351,
+      "post_recovery_drift_reported": 0,
+      "original_72h_deploy_target_sast": "2026-12-23T15:59:15+02:00",
+      "post_recovery_72h_target_sast": "2026-12-23T17:48:56+02:00"
+    }
+  },
+  "rationale": [
+    "Original verify_soak.py counts cumulative historical transitions forever (if drift_count > 0 and not allow_drift -> unexpected_drift:4), so waiting until Wednesday 23 Dec 2026 cannot clear the existing ledger automatically.",
+    "Original verify_soak.py also contains two qualification loopholes: (a) two observations separated by 7 days pass without sampling-cadence or max-gap checks, and (b) changes to active_generation or quorum.mode alone escape drift detection.",
+    "Rolling Gen18 (CUSTODIA CREDENTIALIUM, Waves 1-4, HeadAuth, R24C) requires its own live operational qualification regardless. Explicitly waiving the remaining ~56.7h of the Gen17 soak after >15h of clean 2/2 post-recovery green operation avoids double-soaking while placing the full 72-hour AETERNITAS Requalification R1 soak directly on the live Gen18 stack.",
+    "All historical Gen16/Gen17 evidence (multi-boot continuity, 3 Rekor anchors, TPM evidence, complete soak ledger & hash chain, R23J6-R23J9, R24B/R24C, Coq refinement, GEN18 offline 22/22) is preserved intact without rewriting history."
+  ],
+  "successor_qualification_policy": {
+    "verifier": "verify_soak_r1.py",
+    "policy_name": "AETERNITAS Requalification R1",
+    "min_soak_hours": 72,
+    "max_gap_seconds": 1800,
+    "zero_post_epoch_drift": true,
+    "require_explicit_policy_acceptance": true
+  }
+}
