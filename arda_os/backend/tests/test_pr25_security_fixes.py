@@ -415,7 +415,9 @@ class TestBpfAbiAndHygiene(unittest.TestCase):
         self.assertNotIn("0x00200000U\n", bpf_c.split("ARDA_S_VERITY_FL")[0])
         self.assertIn("bpf_ktime_get_boot_ns()", bpf_c)
         self.assertNotIn("bpf_ktime_get_boottime_ns", bpf_c)
-        self.assertIn("_Static_assert(sizeof(struct arda_audit_event_v1) == 96", bpf_c)
+        abi_h = (bpf_dir / "arda_audit_abi_v1.h").read_text(encoding="utf-8")
+        self.assertIn('#include "arda_audit_abi_v1.h"', bpf_c)
+        self.assertIn("_Static_assert(sizeof(struct arda_audit_event_v1) == 96", abi_h)
         for sym in ("arda_audit_ringbuf", "arda_audit_seq", "arda_audit_loss_counters"):
             self.assertIn(sym, bpf_c)
             self.assertIn(f'"{sym}"', loader_c)

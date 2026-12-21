@@ -1,0 +1,78 @@
+{
+  "schema": "arda.audit.abi-spec.v1",
+  "abi_version": 1,
+  "header": "arda_os/backend/services/bpf/arda_audit_abi_v1.h",
+  "struct_name": "arda_audit_event_v1",
+  "struct_size": 96,
+  "struct_format": "<5Q10I16s",
+  "endianness": "little",
+  "fields": [
+    {"name": "ts_boottime_ns",   "c_type": "__u64",    "offset": 0,  "size": 8},
+    {"name": "seq",              "c_type": "__u64",    "offset": 8,  "size": 8},
+    {"name": "cgroup_id",        "c_type": "__u64",    "offset": 16, "size": 8},
+    {"name": "generation",       "c_type": "__u64",    "offset": 24, "size": 8},
+    {"name": "inode",            "c_type": "__u64",    "offset": 32, "size": 8},
+    {"name": "dev",              "c_type": "__u32",    "offset": 40, "size": 4},
+    {"name": "cpu",              "c_type": "__u32",    "offset": 44, "size": 4},
+    {"name": "pid",              "c_type": "__u32",    "offset": 48, "size": 4},
+    {"name": "tgid",             "c_type": "__u32",    "offset": 52, "size": 4},
+    {"name": "uid",              "c_type": "__u32",    "offset": 56, "size": 4},
+    {"name": "hook_source",      "c_type": "__u32",    "offset": 60, "size": 4},
+    {"name": "enforcement_mode", "c_type": "__u32",    "offset": 64, "size": 4},
+    {"name": "deny_reason",      "c_type": "__u32",    "offset": 68, "size": 4},
+    {"name": "abi_version",      "c_type": "__u32",    "offset": 72, "size": 4},
+    {"name": "flags",            "c_type": "__u32",    "offset": 76, "size": 4},
+    {"name": "comm",             "c_type": "char[16]", "offset": 80, "size": 16}
+  ],
+  "enforcement_modes": {
+    "0": "ARDA_MODE_AUDIT",
+    "1": "ARDA_MODE_LEGACY_INODE",
+    "2": "ARDA_MODE_FSVERITY_STRICT",
+    "3": "ARDA_MODE_SCOPED_STRICT"
+  },
+  "hook_sources": {
+    "1": {"macro": "ARDA_AUDIT_SRC_BPRM",           "label": "bprm_check_security"},
+    "2": {"macro": "ARDA_AUDIT_SRC_FILE_OPEN",      "label": "file_open"},
+    "3": {"macro": "ARDA_AUDIT_SRC_INODE_UNLINK",   "label": "inode_unlink"},
+    "4": {"macro": "ARDA_AUDIT_SRC_INODE_RENAME",   "label": "inode_rename"},
+    "5": {"macro": "ARDA_AUDIT_SRC_SOCKET_CONNECT", "label": "socket_connect"},
+    "6": {"macro": "ARDA_AUDIT_SRC_MMAP_FILE",      "label": "mmap_file"},
+    "7": {"macro": "ARDA_AUDIT_SRC_BPF_SYSCALL",    "label": "bpf_syscall"}
+  },
+  "flags": {
+    "ARDA_AUDIT_FLAG_ENFORCED": 1,
+    "ARDA_AUDIT_FLAG_FOEDUS_ENROLLED": 2
+  },
+  "arda_deny_reasons": {
+    "1":  "ARDA_DENY_REASON_LOCKDOWN",
+    "2":  "ARDA_DENY_REASON_REDLINE",
+    "3":  "ARDA_DENY_REASON_MISSING_ACTIVE_GENERATION",
+    "4":  "ARDA_DENY_REASON_ZERO_ACTIVE_GENERATION",
+    "5":  "ARDA_DENY_REASON_MEASURED_EXEC_MISS",
+    "6":  "ARDA_DENY_REASON_INVALID_MODE",
+    "7":  "ARDA_DENY_REASON_HARMONY_MISS",
+    "8":  "ARDA_DENY_REASON_VERITY_UNAVAILABLE",
+    "9":  "ARDA_DENY_REASON_VERITY_DIGEST_MISS",
+    "10": "ARDA_DENY_REASON_SELECTOR_CHANGED",
+    "11": "ARDA_DENY_REASON_FSVERITY_NOT_ENABLED",
+    "12": "ARDA_DENY_REASON_LOCKDOWN_WRITE",
+    "13": "ARDA_DENY_REASON_LOCKDOWN_CONNECT"
+  },
+  "foedus_deny_reasons": {
+    "1":  "FOEDUS_DENY_NOT_PROJECTED",
+    "2":  "FOEDUS_DENY_BAD_PROJECTION",
+    "3":  "FOEDUS_DENY_NO_EXEC_TOOL",
+    "4":  "FOEDUS_DENY_EXPIRED",
+    "5":  "FOEDUS_DENY_TASK_IDENTITY",
+    "6":  "FOEDUS_DENY_BAD_ENROLMENT",
+    "7":  "FOEDUS_DENY_NO_ARDA_SCOPE",
+    "8":  "FOEDUS_DENY_PROTECTED_INODE",
+    "9":  "FOEDUS_DENY_NO_READ",
+    "10": "FOEDUS_DENY_NO_WRITE",
+    "11": "FOEDUS_DENY_UNLINK_PROTECTED",
+    "12": "FOEDUS_DENY_RENAME_PROTECTED",
+    "13": "FOEDUS_DENY_NET_EGRESS_MODEL",
+    "14": "FOEDUS_DENY_MMAP_UNMEASURED",
+    "15": "FOEDUS_DENY_BPF_MAP_MUTATION"
+  }
+}

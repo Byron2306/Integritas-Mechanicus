@@ -1,24 +1,11 @@
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
+#include "arda_audit_abi_v1.h"
 
-#define ARDA_MODE_AUDIT 0
-#define ARDA_MODE_LEGACY_INODE 1
-#define ARDA_MODE_FSVERITY_STRICT 2
 #define ARDA_LOCKDOWN_DISABLED 0
 #define ARDA_LOCKDOWN_DENY_ALL 1
 #define ARDA_POLICY_FLAG_REDLINE 1
-
-#define ARDA_DENY_REASON_LOCKDOWN 1
-#define ARDA_DENY_REASON_REDLINE 2
-#define ARDA_DENY_REASON_MISSING_ACTIVE_GENERATION 3
-#define ARDA_DENY_REASON_ZERO_ACTIVE_GENERATION 4
-#define ARDA_DENY_REASON_MEASURED_EXEC_MISS 5
-#define ARDA_DENY_REASON_INVALID_MODE 6
-#define ARDA_DENY_REASON_HARMONY_MISS 7
-#define ARDA_DENY_REASON_FSVERITY_NOT_ENABLED 8
-#define ARDA_DENY_REASON_LOCKDOWN_WRITE 9
-#define ARDA_DENY_REASON_LOCKDOWN_CONNECT 10
 
 #define ARDA_MAY_WRITE 0x00000002
 
@@ -41,21 +28,6 @@
 #define ARDA_AF_UNIX    1U
 #define ARDA_AF_NETLINK 16U
 
-/* Authoritative Gen18 Wave 1 (P3) Audit RingBuf ABI v1 constants.
- * Matches bpf/arda_physical_lsm.foedus-gen18.c and
- * gen18/audit-ringbuf/arda_ringbuf_consumer.py (AUDIT_EVENT_STRUCT = "<5Q10I16s"). */
-#define ARDA_AUDIT_ABI_VERSION          1U
-#define ARDA_AUDIT_SRC_BPRM             1U
-#define ARDA_AUDIT_SRC_FILE_OPEN        2U
-#define ARDA_AUDIT_SRC_INODE_UNLINK     3U
-#define ARDA_AUDIT_SRC_INODE_RENAME     4U
-#define ARDA_AUDIT_SRC_SOCKET_CONNECT   5U
-#define ARDA_AUDIT_SRC_MMAP_FILE        6U
-#define ARDA_AUDIT_SRC_BPF_SYSCALL      7U
-
-#define ARDA_AUDIT_FLAG_ENFORCED        (1U << 0)
-#define ARDA_AUDIT_FLAG_FOEDUS_ENROLLED (1U << 1)
-
 struct arda_identity {
     unsigned long inode;
     unsigned int dev;
@@ -68,29 +40,6 @@ struct arda_verity_identity_key {
     __u16 digest_size;
     __u8 digest[64];
 };
-
-/* Authoritative 96-byte versioned audit record (Gen18 ABI v1, "<5Q10I16s").
- * Little-endian, 8-byte aligned, zero implicit padding. */
-struct arda_audit_event_v1 {
-    __u64 ts_boottime_ns;     /* bpf_ktime_get_boot_ns() */
-    __u64 seq;                /* per-CPU monotonic sequence */
-    __u64 cgroup_id;          /* bpf_get_current_cgroup_id() */
-    __u64 generation;         /* active ARDA generation */
-    __u64 inode;              /* target inode (or dst port/map_id) */
-    __u32 dev;                /* kernel s_dev (or dst family) */
-    __u32 cpu;                /* bpf_get_smp_processor_id() */
-    __u32 pid;                /* lower 32 bits of pid_tgid */
-    __u32 tgid;               /* upper 32 bits of pid_tgid */
-    __u32 uid;                /* lower 32 bits of uid_gid */
-    __u32 hook_source;        /* ARDA_AUDIT_SRC_* */
-    __u32 enforcement_mode;   /* ARDA_MODE_* */
-    __u32 deny_reason;        /* ARDA_DENY_REASON_* */
-    __u32 abi_version;        /* ARDA_AUDIT_ABI_VERSION (1) */
-    __u32 flags;              /* bit 0: enforced (-EPERM), bit 1: foedus_enrolled */
-    char  comm[16];           /* bpf_get_current_comm() */
-};
-
-_Static_assert(sizeof(struct arda_audit_event_v1) == 96, "arda_audit_event_v1 ABI drift");
 
 /* Gen18 Wave 1 (P3) loss-counted Audit RingBuf maps.
  * Pinned by arda_lsm_loader at /sys/fs/bpf/arda/{arda_audit_ringbuf,arda_audit_seq,arda_audit_loss_counters}. */
