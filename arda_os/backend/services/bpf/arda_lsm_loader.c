@@ -68,6 +68,9 @@ static const struct arda_map_pin_spec arda_map_pins[] = {
     { "arda_policy_state_map", "policy_state_map" },
     { "arda_lockdown_map", "lockdown_map" },
     { "arda_last_deny_event_map", "last_deny_event_map" },
+    { "arda_audit_ringbuf", "arda_audit_ringbuf" },
+    { "arda_audit_seq", "arda_audit_seq" },
+    { "arda_audit_loss_counters", "arda_audit_loss_counters" },
 };
 
 static void handle_signal(int sig) {
@@ -272,7 +275,6 @@ static int initialize_runtime_maps(struct bpf_object *obj, const char *enforceme
 
 int main(int argc, char **argv) {
     struct bpf_object *obj = NULL;
-    struct bpf_program *prog = NULL;
     /* links[] lives at attach site below (multi-program objects) */
     const char *obj_path = NULL;
     const char *pin_root = NULL;

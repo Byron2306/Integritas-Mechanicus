@@ -216,7 +216,7 @@ class KubeArmorEngine:
             # Default posture: block/audit anything not explicitly allowed.
             posture = policy.posture(section)
             allow_rules = policy.allow_list(section)
-            if posture in ("block", "audit") and allow_rules:
+            if posture in ("block", "audit"):
                 if not any(_rule_matches(section, r, event) for r in allow_rules):
                     decision = Decision(
                         action=ACTION_BLOCK if posture == "block" else ACTION_AUDIT,

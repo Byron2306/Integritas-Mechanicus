@@ -26,9 +26,11 @@ import pwd
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set
 
 SPIFFE_ID_RE = re.compile(r"^spiffe://(?P<domain>[a-z0-9.-]+)(?P<path>/[A-Za-z0-9._\-/]*)?$")
+
+_MAX_CHAIN_DEPTH = 10
 
 
 class SvidError(ValueError):
@@ -44,7 +46,6 @@ def load_pem_certificates(pem_data: Any) -> List[Any]:
 
     if isinstance(pem_data, str):
         pem_data = pem_data.encode()
-    # cryptography>=41: load all certificates from the PEM blob at once.
     try:
         return list(x509.load_pem_x509_certificates(pem_data))
     except Exception as exc:  # pragma: no cover
@@ -65,6 +66,99 @@ def extract_spiffe_id(cert: Any) -> str:
     raise SvidError("SVID SAN contains no spiffe:// URI identity")
 
 
+def _is_in_date(cert: Any, now: datetime) -> bool:
+    return cert.not_valid_before_utc <= now <= cert.not_valid_after_utc
+
+
+def _ca_basic_constraints(cert: Any) -> tuple[bool, Optional[int]]:
+    """Return (is_ca, path_length) from BasicConstraints; (False, None) if absent."""
+    from cryptography import x509
+
+    try:
+        bc = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
+    except x509.ExtensionNotFound:
+        return False, None
+    return bool(bc.ca), bc.path_length
+
+
+def _verify_direct_issuer(cert: Any, issuer: Any) -> bool:
+    """Cryptographically verify *cert* was directly signed by *issuer*.
+
+    Supports ECDSA (P-256/P-384/P-521), RSA (PKCS#1 v1.5 and PSS), and
+    Ed25519/Ed448 via cryptography's verify_directly_issued_by().
+    """
+    try:
+        cert.verify_directly_issued_by(issuer)
+        return True
+    except Exception:
+        return False
+
+
+def _cert_fingerprint(cert: Any) -> bytes:
+    from cryptography.hazmat.primitives import hashes
+
+    return cert.fingerprint(hashes.SHA256())
+
+
+def _walk_chain_to_bundle(
+    current: Any,
+    intermediates: Sequence[Any],
+    bundle: Sequence[Any],
+    *,
+    now: datetime,
+    visited: Set[bytes],
+    intermediates_below: int,
+) -> bool:
+    """Recursively verify *current* -> intermediate(s) -> trust bundle root.
+
+    Every issuer (intermediate or root) must:
+      1. Be within its [not_valid_before_utc, not_valid_after_utc] window at *now*.
+      2. Carry BasicConstraints(ca=True) with path_length >= intermediates_below (if set).
+      3. Cryptographically verify *current*'s signature (ECDSA, RSA, Ed25519).
+    """
+    if intermediates_below > _MAX_CHAIN_DEPTH:
+        return False
+
+    # Base case: current is directly signed by a valid, in-date CA root in the bundle.
+    for root in bundle:
+        if not _is_in_date(root, now):
+            continue
+        is_ca, path_len = _ca_basic_constraints(root)
+        if not is_ca:
+            continue
+        if path_len is not None and intermediates_below > path_len:
+            continue
+        if _verify_direct_issuer(current, root):
+            return True
+
+    # Recursive case: current is directly signed by a valid, in-date CA intermediate.
+    for inter in intermediates:
+        fp = _cert_fingerprint(inter)
+        if fp in visited:
+            continue
+        if not _is_in_date(inter, now):
+            continue
+        is_ca, path_len = _ca_basic_constraints(inter)
+        if not is_ca:
+            continue
+        if path_len is not None and intermediates_below > path_len:
+            continue
+        if not _verify_direct_issuer(current, inter):
+            continue
+        next_visited = visited | {fp}
+        if _walk_chain_to_bundle(
+            inter,
+            intermediates,
+            bundle,
+            now=now,
+            visited=next_visited,
+            intermediates_below=intermediates_below + 1,
+        ):
+            return True
+
+    return False
+
+
 def validate_x509_svid(
     svid_pem: Any,
     trust_bundle_pems: Sequence[Any],
@@ -72,19 +166,14 @@ def validate_x509_svid(
     expected_spiffe_id: Optional[str] = None,
     at_time: Optional[datetime] = None,
 ) -> str:
-    """Validate an X.509-SVID: well-formed, in-date, chain-trusted.
+    """Validate an X.509-SVID: well-formed, in-date, strict chain-trusted.
 
     Returns the SPIFFE ID on success; raises SvidError otherwise.
-    Chain validation uses cryptography's X.509 verification API when
-    available (leaf must chain to a bundle root), falling back to a
-    direct-issuer signature check. Expiry is always enforced -- that is
-    the property that makes SVIDs safe to cache for their TTL.
+    Verifies cryptographic signatures at every hop from leaf -> intermediate(s)
+    -> trust bundle root, supporting ECDSA (P-256/P-384/P-521), RSA, and
+    Ed25519, while enforcing BasicConstraints(ca=True), path_length, and
+    validity windows on every certificate in the chain.
     """
-    from cryptography import x509
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives.asymmetric import padding
-    from cryptography.x509.oid import ExtensionOID
-
     certs = load_pem_certificates(svid_pem)
     if not certs:
         raise SvidError("empty SVID")
@@ -93,12 +182,15 @@ def validate_x509_svid(
     if expected_spiffe_id is not None and spiffe_id != expected_spiffe_id:
         raise SvidError(f"SVID identity {spiffe_id!r} != expected {expected_spiffe_id!r}")
 
+    # SPIFFE X.509-SVID spec: leaf SVID must not be a CA certificate.
+    leaf_is_ca, _ = _ca_basic_constraints(leaf)
+    if leaf_is_ca:
+        raise SvidError("SVID leaf certificate must not have BasicConstraints(ca=True)")
+
     now = at_time or datetime.now(timezone.utc)
-    not_before = leaf.not_valid_before_utc
-    not_after = leaf.not_valid_after_utc
-    if now < not_before:
+    if now < leaf.not_valid_before_utc:
         raise SvidError("SVID not yet valid")
-    if now > not_after:
+    if now > leaf.not_valid_after_utc:
         raise SvidError("SVID expired")
 
     bundle: List[Any] = []
@@ -107,43 +199,17 @@ def validate_x509_svid(
     if not bundle:
         raise SvidError("empty trust bundle")
 
-    verified = False
-    # Preferred: full path validation to a bundle root.
-    try:
-        from cryptography.x509.verification import PolicyBuilder, Store
-
-        store = Store(bundle)
-        intermediates = certs[1:]
-        builder = PolicyBuilder().store(store)
-        if intermediates:
-            builder = builder.time(now).add_intermediate_certs(intermediates)
-        else:
-            builder = builder.time(now)
-        builder.build_client_verifier().verify(leaf, None)
-        verified = True
-    except Exception:
-        verified = False
-    if not verified:
-        # Fallback: leaf (or a presented intermediate) signed directly by a bundle key.
-        chain = certs
-        for candidate in chain:
-            for root in bundle:
-                try:
-                    root.public_key().verify(
-                        candidate.signature,
-                        candidate.tbs_certificate_bytes,
-                        padding.PKCS1v15(),
-                        candidate.signature_hash_algorithm,
-                    )
-                    verified = True
-                    break
-                except (InvalidSignature, Exception):
-                    continue
-            if verified:
-                break
+    intermediates = certs[1:]
+    verified = _walk_chain_to_bundle(
+        leaf,
+        intermediates,
+        bundle,
+        now=now,
+        visited={_cert_fingerprint(leaf)},
+        intermediates_below=0,
+    )
     if not verified:
         raise SvidError("SVID does not chain to trust bundle")
-    _ = ExtensionOID  # keep linters quiet about the import above
     return spiffe_id
 
 
@@ -173,14 +239,7 @@ def workload_selectors(
     proc_root: str = "/proc",
     hash_max_bytes: int = 64 * 1024 * 1024,
 ) -> List[str]:
-    """Derive SPIRE-style selectors for a local process.
-
-    Selectors emitted (subset meaningful on Linux):
-      unix:uid:<uid>, unix:user:<name>, unix:gid:<gid>, unix:group:<name>,
-      unix:supplementary_gid:<gid> (each), unix:path:<exe>,
-      unix:sha256:<hex> (unless binary exceeds hash_max_bytes),
-      systemd:id:<unit>, systemd:fragment_path:<unit file>
-    """
+    """Derive SPIRE-style selectors for a local process."""
     selectors: List[str] = []
     status = _proc_status(pid, proc_root)
     uid_field = status.get("Uid", "")
@@ -209,7 +268,6 @@ def workload_selectors(
     exe_path: Optional[str] = None
     try:
         exe_path = os.readlink(os.path.join(proc_root, str(pid), "exe"))
-        # Deleted binaries readlink with a " (deleted)" suffix.
         exe_path = exe_path.removesuffix(" (deleted)")
     except OSError:
         exe_path = None
@@ -225,7 +283,6 @@ def workload_selectors(
         except OSError:
             pass
 
-    # systemd unit from cgroup path, e.g. 0::/system.slice/arda-backend.service
     try:
         with open(os.path.join(proc_root, str(pid), "cgroup"), encoding="utf-8") as fh:
             for line in fh:
@@ -256,17 +313,15 @@ class RegistrationEntry:
     ttl_seconds: int = 3600
 
     def matches(self, selectors: Iterable[str]) -> bool:
+        # Fail closed: an entry with no selectors must never match arbitrary workloads.
+        if not self.selectors:
+            return False
         have = set(selectors)
         return all(sel in have for sel in self.selectors)
 
 
 def match_registration_entry(selectors: Sequence[str], entries: Sequence[RegistrationEntry]) -> Optional[RegistrationEntry]:
-    """Return the most specific entry whose selectors all match, or None.
-
-    SPIRE semantics: every selector of an entry must be attested for the
-    workload. Among matches, the entry with the most selectors wins
-    (most specific identity).
-    """
+    """Return the most specific entry whose selectors all match, or None."""
     matches = [e for e in entries if e.matches(selectors)]
     if not matches:
         return None

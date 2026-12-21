@@ -187,11 +187,14 @@ class TestInToto(unittest.TestCase):
         return make(), make()  # (builder, packager)
 
     def test_chain_happy_and_tamper(self):
-        from intoto_attestation import hash_artifacts, key_id_from_public_pem, record_link, verify_layout
+        from intoto_attestation import hash_artifacts, key_id_from_public_pem, record_link, sign_layout, verify_layout
 
         (b_priv, b_pub), (p_priv, p_pub) = self._keys()
+        (o_priv, o_pub), _ = self._keys()
         b_id, p_id = key_id_from_public_pem(b_pub), key_id_from_public_pem(p_pub)
+        o_id = key_id_from_public_pem(o_pub)
         keys = {b_id: b_pub, p_id: p_pub}
+        owner_keys = {o_id: o_pub}
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "kernel.c"; src.write_text("int main(){}")
             img = Path(td) / "kernel.img"; img.write_bytes(b"kernel-bytes")
@@ -209,25 +212,26 @@ class TestInToto(unittest.TestCase):
                 "inspections": [],
                 "expires": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
             }
+            layout = sign_layout(layout, o_priv)
             link1 = record_link("build", ["make", "kernel"], b_priv,
                                 hash_artifacts([src], base=td), hash_artifacts([img], base=td))
             link2 = record_link("package", ["mkisofs"], p_priv,
                                 hash_artifacts([img], base=td), hash_artifacts([iso, img], base=td))
-            result = verify_layout(layout, [link1, link2], keys)
+            result = verify_layout(layout, [link1, link2], keys, owner_keys=owner_keys)
             self.assertTrue(result["ok"], result["failures"])
 
             # tamper: package claims a different kernel.img than build produced
             img.write_bytes(b"evil-kernel")
             link2_bad = record_link("package", ["mkisofs"], p_priv,
                                     hash_artifacts([img], base=td), hash_artifacts([iso, img], base=td))
-            result2 = verify_layout(layout, [link1, link2_bad], keys)
+            result2 = verify_layout(layout, [link1, link2_bad], keys, owner_keys=owner_keys)
             self.assertFalse(result2["ok"])
             self.assertTrue(any("MATCH" in f for f in result2["failures"]), result2["failures"])
 
             # unauthorized functionary
             link_evil = record_link("build", ["make"], p_priv,
                                     hash_artifacts([src], base=td), hash_artifacts([img], base=td))
-            result3 = verify_layout(layout, [link_evil, link2], keys)
+            result3 = verify_layout(layout, [link_evil, link2], keys, owner_keys=owner_keys)
             self.assertFalse(result3["ok"])
 
 

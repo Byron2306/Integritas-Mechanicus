@@ -2,14 +2,18 @@
 
 Borrowed mechanism: Keylime's Verifier. The verifier -- *not* the prover --
 issues the challenge nonce, receives quote + measured-boot log evidence,
-re-runs ``tpm2_checkquote`` itself, replays the event log
-(``measured_boot_replay``), compares PCRs to baseline policy, and emits a
-signed-style verdict. On failure the ``on_failure`` hook is invoked
-(Keylime: revocation notification / failure actions; Arda: advance the
+re-runs ``tpm2_checkquote`` itself against an **enrolled** AK public key,
+replays the event log (``measured_boot_replay``), compares PCRs to baseline
+policy, and emits a signed-style verdict. On failure the ``on_failure`` hook is
+invoked (Keylime: revocation notification / failure actions; Arda: advance the
 kernel generation to a quarantine/delist generation).
 
-Hard rules enforced here (fixes to earlier Arda behaviour):
+Hard rules enforced here:
   * Embedded ``quote_verification.ok`` in evidence is NEVER trusted.
+  * Prover-supplied AK public keys are NEVER blindly trusted: an enrolled AK
+    must be configured and must match any AK presented in evidence (fail closed).
+  * Baseline PCRs and measured-boot event-log replay are required by default
+    (fail closed when missing unless explicitly opted out).
   * Locally generated nonces do not satisfy a verifier challenge: the
     evidence nonce must equal the outstanding verifier-issued nonce,
     consumed exactly once, within TTL.
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import secrets
@@ -94,34 +99,33 @@ def verify_quote_locally(
     """Run tpm2_checkquote *in the verifier*. Missing tool => ok=False."""
     tool = tool_path or shutil.which("tpm2_checkquote")
     if tool is None:
-        return {"ok": False, "tool": "tpm2_checkquote", "reason": "tool_unavailable"}
-    try:
-        ak_pub = base64.b64decode(ak_public_b64, validate=True)
-        quote = base64.b64decode(quote_blob_b64, validate=True)
-        sig = base64.b64decode(signature_blob_b64, validate=True)
-    except Exception as exc:
-        return {"ok": False, "tool": "tpm2_checkquote", "reason": f"invalid_base64:{exc}"}
-    with tempfile.TemporaryDirectory(prefix="arda-verifier-quote-") as tmp:
-        pub = _write_temp(tmp, "ak.pem", ak_pub)
-        msg = _write_temp(tmp, "quote.bin", quote)
-        sig_path = _write_temp(tmp, "quote.sig", sig)
+        return {"ok": False, "tool": None, "reason": "tpm2_checkquote_unavailable"}
+    if not (ak_public_b64 and quote_blob_b64 and signature_blob_b64 and nonce):
+        return {"ok": False, "tool": tool, "reason": "incomplete_quote_material"}
+
+    with tempfile.TemporaryDirectory(prefix="arda-verify-") as tmpdir:
+        try:
+            ak_path = _write_temp(tmpdir, "ak.pub", base64.b64decode(ak_public_b64))
+            msg_path = _write_temp(tmpdir, "quote.msg", base64.b64decode(quote_blob_b64))
+            sig_path = _write_temp(tmpdir, "quote.sig", base64.b64decode(signature_blob_b64))
+        except Exception as exc:
+            return {"ok": False, "tool": tool, "reason": f"malformed_base64:{exc}"}
+
+        cmd = [
+            tool,
+            "--public", ak_path,
+            "--message", msg_path,
+            "--signature", sig_path,
+            "--qualification", nonce,
+            "--hash-algorithm", hash_alg,
+        ]
         if pcr_blob_b64:
-            try:
-                pcr_path = _write_temp(tmp, "quote.pcr", base64.b64decode(pcr_blob_b64, validate=True))
-            except Exception as exc:
-                return {"ok": False, "tool": "tpm2_checkquote", "reason": f"invalid_pcr_blob:{exc}"}
-        elif pcr_values:
-            lines = [f"{hash_alg}:"]
-            for idx in sorted(pcr_values, key=lambda v: int(v)):
-                lines.append(f"  {idx}: 0x{str(pcr_values[idx]).upper()}")
-            pcr_path = _write_temp(tmp, "quote.pcr", ("\n".join(lines) + "\n").encode())
-        else:
-            return {"ok": False, "tool": "tpm2_checkquote", "reason": "pcr_blob_missing"}
+            pcr_path = _write_temp(tmpdir, "quote.pcr", base64.b64decode(pcr_blob_b64))
+            cmd.extend(["--pcr", pcr_path])
+
         try:
             result = subprocess.run(
-                [tool, "-u", pub, "-m", msg, "-s", sig_path, "-f", pcr_path,
-                 "-g", hash_alg, "-q", nonce],
-                capture_output=True, text=True, timeout=30, check=False,
+                cmd, capture_output=True, text=True, timeout=30, check=False
             )
         except OSError as exc:
             return {"ok": False, "tool": tool, "reason": f"exec_failed:{exc}"}
@@ -146,6 +150,12 @@ class ContinuousVerifier:
         *,
         baseline_pcrs: Optional[Dict[Any, str]] = None,
         required_pcrs: tuple = (0, 1, 7, 11),
+        enrolled_ak_public_b64: Optional[str] = None,
+        enrolled_aks: Optional[Dict[str, str]] = None,
+        ak_resolver: Optional[Callable[[str], Optional[str]]] = None,
+        require_enrolled_ak: bool = True,
+        require_baseline_pcrs: bool = True,
+        require_event_log_replay: bool = True,
         challenge_ttl_seconds: int = 120,
         on_failure: Optional[Callable[[Verdict], None]] = None,
         on_success: Optional[Callable[[Verdict], None]] = None,
@@ -153,11 +163,28 @@ class ContinuousVerifier:
     ) -> None:
         self.baseline_pcrs = {int(k): str(v).lower() for k, v in (baseline_pcrs or {}).items()}
         self.required_pcrs = tuple(int(p) for p in required_pcrs)
+        self.enrolled_ak_public_b64 = enrolled_ak_public_b64
+        self.enrolled_aks = dict(enrolled_aks or {})
+        self.ak_resolver = ak_resolver
+        self.require_enrolled_ak = require_enrolled_ak
+        self.require_baseline_pcrs = require_baseline_pcrs
+        self.require_event_log_replay = require_event_log_replay
         self.challenges = ChallengeStore(challenge_ttl_seconds)
         self.on_failure = on_failure
         self.on_success = on_success
         self.checkquote_tool = checkquote_tool
         self.last_verdict: Optional[Verdict] = None
+
+    def _resolve_enrolled_ak(self, node_id: str) -> Optional[str]:
+        if node_id in self.enrolled_aks and self.enrolled_aks[node_id]:
+            return self.enrolled_aks[node_id]
+        if self.ak_resolver is not None:
+            resolved = self.ak_resolver(node_id)
+            if resolved:
+                return resolved
+        if self.enrolled_ak_public_b64:
+            return self.enrolled_ak_public_b64
+        return None
 
     def challenge(self) -> str:
         self.challenges.purge_expired()
@@ -169,7 +196,7 @@ class ContinuousVerifier:
         *,
         expected_nonce: str,
         event_log_bytes: Optional[bytes] = None,
-        require_event_log_replay: bool = False,
+        require_event_log_replay: Optional[bool] = None,
     ) -> Verdict:
         failures: List[str] = []
         node_id = str(evidence.get("node_id") or evidence.get("machine_id") or "unknown")
@@ -185,19 +212,37 @@ class ContinuousVerifier:
         if str(quote.get("nonce_source") or "") == "locally_generated":
             failures.append("locally_generated_nonce")
 
-        # 2. Required PCRs present and (if baselined) equal.
+        # 2. Required PCRs present and compared against enrolled baseline.
+        if self.require_baseline_pcrs and not self.baseline_pcrs:
+            failures.append("baseline_pcrs_missing")
         for pcr in self.required_pcrs:
             if pcr not in pcr_values:
                 failures.append(f"pcr_{pcr}_missing")
+            elif self.require_baseline_pcrs and pcr not in self.baseline_pcrs:
+                failures.append(f"pcr_{pcr}_baseline_missing")
             elif pcr in self.baseline_pcrs and self.baseline_pcrs[pcr] != pcr_values[pcr]:
                 failures.append(f"pcr_{pcr}_baseline_mismatch")
         if pcr_values.get(11) in (None, "", "0" * 64):
             failures.append("pcr_11_zero")
 
-        # 3. Cryptographic quote verification, performed HERE. Any
-        #    embedded verification claim in the evidence is ignored.
+        # 3. Enrolled AK binding: NEVER blindly trust a prover-supplied AK.
+        presented_ak = str(quote.get("ak_public_b64") or "").strip()
+        enrolled_ak = self._resolve_enrolled_ak(node_id)
+        ak_to_verify = ""
+        if enrolled_ak is None:
+            if self.require_enrolled_ak:
+                failures.append("enrolled_ak_missing")
+            else:
+                ak_to_verify = presented_ak
+        else:
+            enrolled_ak_norm = enrolled_ak.strip()
+            if presented_ak and not hmac.compare_digest(presented_ak, enrolled_ak_norm):
+                failures.append("ak_public_key_mismatch")
+            ak_to_verify = enrolled_ak_norm
+
+        # 4. Cryptographic quote verification, performed HERE using the enrolled AK.
         quote_verification = verify_quote_locally(
-            ak_public_b64=str(quote.get("ak_public_b64") or ""),
+            ak_public_b64=ak_to_verify,
             quote_blob_b64=str(quote.get("quote_blob_b64") or ""),
             signature_blob_b64=str(quote.get("signature_blob_b64") or ""),
             pcr_blob_b64=str(quote.get("pcr_blob_b64") or ""),
@@ -208,10 +253,15 @@ class ContinuousVerifier:
         if not quote_verification.get("ok"):
             failures.append(f"quote_verification:{quote_verification.get('reason', 'failed')}")
 
-        # 4. Measured-boot replay (Keylime MBA): recompute PCRs from the
-        #    log and compare with the quoted values.
+        # 5. Measured-boot replay (Keylime MBA): recompute PCRs from the
+        #    log and compare with the quoted values. Required by default.
+        enforce_replay = (
+            self.require_event_log_replay
+            if require_event_log_replay is None
+            else require_event_log_replay
+        )
         replay_mismatches: Dict[str, Any] = {}
-        if event_log_bytes is None and require_event_log_replay:
+        if event_log_bytes is None and enforce_replay:
             failures.append("event_log_missing")
         if event_log_bytes:
             try:

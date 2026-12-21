@@ -3,18 +3,11 @@
 Borrowed mechanism: in-toto/in-toto -- a project owner signs a **layout**
 (steps, authorized functionaries, artifact rules); each functionary
 records a signed **link** (materials/products hashes + command actually
-run); verification replays the chain: links must be signed by authorized
-functionaries, meet thresholds, and satisfy artifact rules
-(CREATE/DELETE/MODIFY/ALLOW/DISALLOW/REQUIRE/MATCH) that *chain* steps
-together, so tampering anywhere breaks a MATCH downstream.
-
-Arda's previous supply-chain story was "files were signed at some point"
-(and, for the UKI key, signed with a committed key). This module gives
-the Valinor build (source -> kernel -> UKI -> ISO) an auditable chain:
-record hashes per step, sign links with the builder key, verify the
-final ISO against the signed layout before it is blessed. Signing uses
-RSA-PSS/SHA-256 (same primitive as formation manifests); key ids are
-SHA-256 fingerprints of the public key PEM/SPKI bytes.
+run); verification replays the chain: the layout signature is verified
+against explicit owner public key(s), links must be signed by distinct
+authorized functionaries meeting thresholds, and artifact rules
+(CREATE/DELETE/MODIFY/ALLOW/DISALLOW/REQUIRE/MATCH) plus inspections
+must all pass.
 """
 
 from __future__ import annotations
@@ -25,7 +18,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 HASH_ALGS = ("sha256", "sha512")
 
@@ -69,10 +62,14 @@ def _sign_payload(payload: Dict[str, Any], private_key_pem: str | bytes) -> Dict
     key_data = private_key_pem.encode() if isinstance(private_key_pem, str) else private_key_pem
     key = serialization.load_pem_private_key(key_data, password=None)
     message = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    signature = key.sign(message, padding.PSS(mgf=padding.MGF1(hashes.SHA256()),
-                                               salt_length=padding.PSS.MAX_LENGTH), hashes.SHA256())
+    signature = key.sign(
+        message,
+        padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+        hashes.SHA256(),
+    )
     pub_pem = key.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
     return {"signature": base64.b64encode(signature).decode(), "keyid": key_id_from_public_pem(pub_pem)}
 
 
@@ -84,15 +81,24 @@ def verify_signature(payload: Dict[str, Any], signature_b64: str, public_pem: st
     data = public_pem.encode() if isinstance(public_pem, str) else public_pem
     try:
         pubkey = serialization.load_pem_public_key(data)
-        pubkey.verify(base64.b64decode(signature_b64), json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(),
-                      padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH), hashes.SHA256())
+        pubkey.verify(
+            base64.b64decode(signature_b64),
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(),
+            padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+            hashes.SHA256(),
+        )
         return True
     except (InvalidSignature, Exception):
         return False
 
 
-def record_link(step: str, command: Sequence[str], functionary_private_pem: str | bytes,
-                materials: Dict[str, Dict[str, str]], products: Dict[str, Dict[str, str]]) -> Dict[str, Any]:
+def record_link(
+    step: str,
+    command: Sequence[str],
+    functionary_private_pem: str | bytes,
+    materials: Dict[str, Dict[str, str]],
+    products: Dict[str, Dict[str, str]],
+) -> Dict[str, Any]:
     link = {
         "step": step,
         "command": [str(c) for c in command],
@@ -108,8 +114,9 @@ def record_link(step: str, command: Sequence[str], functionary_private_pem: str 
 
 def sign_layout(layout: Dict[str, Any], owner_private_pem: str | bytes) -> Dict[str, Any]:
     signed = dict(layout)
-    signed["signatures"] = [_sign_payload(layout, owner_private_pem)]
     signed.setdefault("expires", datetime.now(timezone.utc).isoformat())
+    body = _signed_body(signed, is_layout=True)
+    signed["signatures"] = [_sign_payload(body, owner_private_pem)]
     return signed
 
 
@@ -117,18 +124,13 @@ def _signed_body(link_or_layout: Dict[str, Any], is_layout: bool = False) -> Dic
     body = dict(link_or_layout)
     body.pop("signature", None)
     body.pop("signatures", None)
-    # link signing excluded the "by" field being assigned during signing;
-    # verification must reproduce the exact signed payload: for links the
-    # signed body is the link with by=None.
     if not is_layout and "step" in body:
         body["by"] = None
     return body
 
 
-
-
 def _artifact_hash(entry: Dict[str, str]) -> str:
-    return entry.get("sha256", "")
+    return str(entry.get("sha256") or entry.get("sha512") or "")
 
 
 def _match_pattern(pattern: str, path: str) -> bool:
@@ -141,10 +143,16 @@ def _apply_prefix(path: str, prefix: str) -> str:
     return path
 
 
-def _check_rules(rules: Sequence[str], *, own: Dict[str, Dict[str, str]],
-                 other: Dict[str, Dict[str, str]], links_products: Dict[str, Dict[str, Dict[str, str]]],
-                 step_name: str, failures: List[str],
-                 links_materials: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None) -> None:
+def _check_rules(
+    rules: Sequence[str],
+    *,
+    own: Dict[str, Dict[str, str]],
+    other: Dict[str, Dict[str, str]],
+    links_products: Dict[str, Dict[str, Dict[str, str]]],
+    step_name: str,
+    failures: List[str],
+    links_materials: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None,
+) -> None:
     """own = artifacts this rule set governs (materials or products dict);
     other = the opposite side of the same step (for MODIFY/DELETE)."""
     for rule in rules:
@@ -153,8 +161,6 @@ def _check_rules(rules: Sequence[str], *, own: Dict[str, Dict[str, str]],
             continue
         verb = tokens[0].upper()
         if verb == "ALLOW" and len(tokens) >= 2:
-            # Existence is enforced by CREATE/REQUIRE where wanted; ALLOW
-            # alone authorizes presence (no-op beyond DISALLOW interplay).
             continue
         if verb == "DISALLOW" and len(tokens) >= 2:
             bad = [p for p in own if _match_pattern(tokens[1], p)]
@@ -167,8 +173,10 @@ def _check_rules(rules: Sequence[str], *, own: Dict[str, Dict[str, str]],
             if tokens[1] not in own:
                 failures.append(f"step {step_name}: REQUIRE missing {tokens[1]}")
         elif verb == "MODIFY" and len(tokens) >= 2:
-            ok = any(_match_pattern(tokens[1], p) and _artifact_hash(own[p]) != _artifact_hash(other.get(p, {}))
-                     for p in own)
+            ok = any(
+                _match_pattern(tokens[1], p) and _artifact_hash(own[p]) != _artifact_hash(other.get(p, {}))
+                for p in own
+            )
             if not ok:
                 failures.append(f"step {step_name}: MODIFY not satisfied for {tokens[1]}")
         elif verb == "DELETE" and len(tokens) >= 2:
@@ -176,7 +184,6 @@ def _check_rules(rules: Sequence[str], *, own: Dict[str, Dict[str, str]],
             if remaining:
                 failures.append(f"step {step_name}: DELETE but still present {sorted(remaining)}")
         elif verb == "MATCH":
-            # MATCH <pattern> [IN <srcprefix>] WITH (MATERIALS|PRODUCTS) [IN <dstprefix>] FROM <step>
             try:
                 pattern = tokens[1]
                 idx = tokens.index("WITH")
@@ -203,7 +210,7 @@ def _check_rules(rules: Sequence[str], *, own: Dict[str, Dict[str, str]],
                 if not _match_pattern(pattern, path):
                     continue
                 suffix = _apply_prefix(path, src_prefix)
-                candidates = { _apply_prefix(p, dst_prefix): h for p, h in source.items() }
+                candidates = {_apply_prefix(p, dst_prefix): h for p, h in source.items()}
                 candidate = candidates.get(suffix)
                 if candidate is None or _artifact_hash(candidate) != _artifact_hash(hashes):
                     unmatched.append(path)
@@ -213,18 +220,50 @@ def _check_rules(rules: Sequence[str], *, own: Dict[str, Dict[str, str]],
             failures.append(f"step {step_name}: unsupported rule {rule!r}")
 
 
-def verify_layout(layout: Dict[str, Any], links: Sequence[Dict[str, Any]],
-                  functionary_keys: Dict[str, str]) -> Dict[str, Any]:
-    """Verify *links* against *layout*. Returns {ok, failures}.
+def _verify_layout_signatures(layout: Dict[str, Any], owner_keys: Optional[Dict[str, str]], failures: List[str]) -> None:
+    if not owner_keys:
+        failures.append("layout owner_keys required")
+        return
+    sigs = layout.get("signatures")
+    if not isinstance(sigs, list) or not sigs:
+        failures.append("layout signature missing")
+        return
+    body = _signed_body(layout, is_layout=True)
+    valid_owner_keyids: Set[str] = set()
+    for entry in sigs:
+        if not isinstance(entry, dict):
+            continue
+        keyid = str(entry.get("keyid") or "")
+        sig_b64 = str(entry.get("signature") or "")
+        pub = owner_keys.get(keyid)
+        if pub is None:
+            continue
+        if verify_signature(body, sig_b64, pub):
+            valid_owner_keyids.add(keyid)
+    if not valid_owner_keyids:
+        failures.append("layout signature invalid or untrusted")
 
-    ``functionary_keys`` maps keyid -> public PEM. Layout signature
-    verification is the caller's job with the owner key (sign_layout);
-    threshold defaults to 1 per step.
+
+def verify_layout(
+    layout: Dict[str, Any],
+    links: Sequence[Dict[str, Any]],
+    functionary_keys: Dict[str, str],
+    *,
+    owner_keys: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Verify *links* against a signed *layout*. Returns {ok, failures}.
+
+    ``owner_keys`` maps owner keyid -> public PEM and is REQUIRED (fail closed
+    on unsigned or untrusted layouts).
+    ``functionary_keys`` maps functionary keyid -> public PEM.
     """
     failures: List[str] = []
+    _verify_layout_signatures(layout, owner_keys, failures)
+
     expires = layout.get("expires")
     if expires and str(expires) < datetime.now(timezone.utc).isoformat():
         failures.append("layout expired")
+
     links_by_step: Dict[str, List[Dict[str, Any]]] = {}
     for link in links:
         links_by_step.setdefault(str(link.get("step", "")), []).append(link)
@@ -237,21 +276,25 @@ def verify_layout(layout: Dict[str, Any], links: Sequence[Dict[str, Any]],
         authorized = set(step.get("functionaries", []) or [])
         threshold = int(step.get("threshold", 1) or 1)
         valid: List[Dict[str, Any]] = []
+        seen_keyids: Set[str] = set()
         for link in links_by_step.get(name, []):
             keyid = str(link.get("by") or "")
             pub = functionary_keys.get(keyid)
             if pub is None or keyid not in authorized:
                 failures.append(f"step {name}: link from unauthorized functionary {keyid!r}")
                 continue
+            if keyid in seen_keyids:
+                failures.append(f"step {name}: duplicate link from functionary {keyid!r}")
+                continue
             body = _signed_body(link)
             if not verify_signature(body, str(link.get("signature", "")), pub):
                 failures.append(f"step {name}: link signature invalid ({keyid})")
                 continue
+            seen_keyids.add(keyid)
             valid.append(link)
         if len(valid) < threshold:
-            failures.append(f"step {name}: threshold {threshold} not met ({len(valid)} valid links)")
+            failures.append(f"step {name}: threshold {threshold} not met ({len(valid)} distinct valid links)")
             continue
-        # Threshold agreement: first `threshold` valid links must agree on products.
         chosen = valid[:threshold]
         base_products = chosen[0].get("products", {}) or {}
         for extra in chosen[1:]:
@@ -262,21 +305,50 @@ def verify_layout(layout: Dict[str, Any], links: Sequence[Dict[str, Any]],
         products = link.get("products", {}) or {}
         accepted_products[name] = products
         accepted_materials[name] = materials
-        _check_rules(step.get("material_rules", []) or [], own=materials, other=products,
-                     links_products=accepted_products, step_name=name, failures=failures,
-                     links_materials=accepted_materials)
-        _check_rules(step.get("product_rules", []) or [], own=products, other=materials,
-                     links_products=accepted_products, step_name=name, failures=failures,
-                     links_materials=accepted_materials)
+        _check_rules(
+            step.get("material_rules", []) or [],
+            own=materials,
+            other=products,
+            links_products=accepted_products,
+            step_name=name,
+            failures=failures,
+            links_materials=accepted_materials,
+        )
+        _check_rules(
+            step.get("product_rules", []) or [],
+            own=products,
+            other=materials,
+            links_products=accepted_products,
+            step_name=name,
+            failures=failures,
+            links_materials=accepted_materials,
+        )
+
+    # Always evaluate inspections even when an inspection name is not a step name.
+    merged_products: Dict[str, Dict[str, str]] = {}
+    for step_prods in accepted_products.values():
+        merged_products.update(step_prods)
 
     for inspection in layout.get("inspections", []) or []:
         name = str(inspection.get("name", ""))
-        # Inspections run at verification time; here we only check rules
-        # against the final accepted products when rules are MATCH-based.
-        final_products = accepted_products.get(name, {})
-        if final_products:
-            _check_rules(inspection.get("product_rules", []) or [], own=final_products, other={},
-                         links_products=accepted_products, step_name=name, failures=failures,
-                         links_materials=accepted_materials)
+        insp_products = accepted_products.get(name, merged_products)
+        _check_rules(
+            inspection.get("material_rules", []) or [],
+            own=insp_products,
+            other={},
+            links_products=accepted_products,
+            step_name=name,
+            failures=failures,
+            links_materials=accepted_materials,
+        )
+        _check_rules(
+            inspection.get("product_rules", []) or [],
+            own=insp_products,
+            other={},
+            links_products=accepted_products,
+            step_name=name,
+            failures=failures,
+            links_materials=accepted_materials,
+        )
 
     return {"ok": not failures, "failures": failures}

@@ -1,6 +1,6 @@
 flask>=3.0.0
 requests>=2.31.0
-aiohttp>=3.0.0
+aiohttp>=3.9.0
 # Crypto: required by attestation/manifest/sealed-bundle code paths
 # (was already imported across the tree but undeclared).
 cryptography>=42.0.0

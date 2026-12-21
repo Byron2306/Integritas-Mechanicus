@@ -101,11 +101,22 @@ class NodeIdentityService:
             format=serialization.PrivateFormat.PKCS8,
             encryption_algorithm=enc,
         )
-        fd = os.open(self.key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        key_dir = os.path.dirname(os.path.abspath(self.key_path))
+        tmp_path = os.path.join(key_dir, f".{os.path.basename(self.key_path)}.tmp.{os.getpid()}")
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
             os.write(fd, pem)
-        finally:
+            os.fsync(fd)
+        except Exception:
             os.close(fd)
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
+        else:
+            os.close(fd)
+        os.replace(tmp_path, self.key_path)
 
     def _load_keys(self):
         """Load the private key from disk."""
