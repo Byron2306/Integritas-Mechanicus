@@ -1,0 +1,6 @@
+Snapshot of Gen18 Wave 1-4 + CUSTODIA CREDENTIALIUM sources, byte-for-byte from
+origin/feat/gen18-custodia-credentialium-wave1-4-bind @ 178ed56d745a817ae4dcd873ed660105ee3b807e
+(already pushed to this repository on that branch, whose history is unrelated to main).
+Included here so the main-line rollout package carries the Gen18 BPF LSM, loader, portable-proof,
+quorum-state, IPE-floor and credential-custody sources next to the rollout prep.
+Excluded: bpf/vmlinux.h (2.6 MB, generated) and all compiled objects.

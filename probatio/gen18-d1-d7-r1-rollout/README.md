@@ -71,3 +71,53 @@ for them under `/usr/local/libexec/arda/foedus/gen18/r24` or `$ARDA_R24_QUAL_DIR
 Compiled Coq output (`.vo`, `.vok`, `.vos`, `.glob`, `.aux`), `*.build.log`, `.lia.cache`, `coqchk.log`,
 `find.conf`, `__pycache__`/`.pyc`, native `.so`/`.bin` objects, and `phase2-prefix-backup-20261221/`.
 No credentials, tokens or credential files are included. The scripts only refer to credential *paths*.
+
+## Latest Valinor 6.12.111 / Gen18 sync (branch `feat/valinor-gen18-latest-sync`)
+
+Added on top of `feat/gen18-d1-d7-r1-rollout-pkg` (5f8904e1). All files are byte-for-byte copies from the Lenovo host.
+
+```
+valinor-6.12.111/config-6.12.111-valinor          kernel config of the running 6.12.111-valinor kernel
+                                                 (copy of /data/byron/valinor-abi-reconstruction/valinor.config,
+                                                 sha256 4a9329ae... = /boot/config-6.12.111-valinor per the P88 log;
+                                                 /boot itself is root-only and was not read)
+valinor-6.12.111/p88-three-way-kernel-comparison.txt   P88 kernel/config comparison log (renamed from .log; *.log is gitignored)
+wave1/                                           Wave 1 offline prep: ringbuf reader (C), patched consumer, daemon,
+                                                 systemd unit, post-soak cutover/rollback/verify, grade check,
+                                                 20-test offline suite, reference consumer + patch, diagnoses, seal
+wave1/offline-build/build-log.txt                Wave 1 offline BPF/loader build log (renamed from build.log)
+wave3/WAVE3_DIAGNOSIS.md                         Wave 3 PKCS#7-signed IPE policy readiness diagnosis (read-only)
+gen18-wave1-4-sources/                           Gen18 Wave 1-4 + CUSTODIA CREDENTIALIUM sources snapshot (see SOURCE.txt)
+```
+
+Phase 1 and Phase 2 (including the Wave 4 EAT fix in `gen18_export_portable_proofs.py`) were re-hashed against
+`/data/byron/PROBATIO-GEN18-ROLLOUT-PREP`: every file is identical to 5f8904e1, so nothing there changed.
+
+### Seals
+
+| Item | SHA-256 |
+|---|---|
+| `wave1` seal (MASTER_SEAL.txt = sha256 of wave1/SHA256SUMS) | `792341dfe02eb744a79666c763a77a9d7b01b55fa347acde62414b26bc5a9ec0` |
+| `wave3/WAVE3_DIAGNOSIS.md` | `e928ec35d51710320eb422def104eeddf488f790154d4bfba905a223cac0e306` |
+| `valinor-6.12.111/config-6.12.111-valinor` | `4a9329aec26c6b2beea7dae3a33bf09ca4b3e95b942ccfc4ef377c5d14054e5a` |
+
+`wave1/SHA256SUMS` also lists the compiled offline build outputs (`offline-build/arda_ringbuf_reader`,
+`foedus_gen18_loader`, `arda_physical_lsm.foedus-gen18.o`, `foedus_gen18.skel.h`), which are not committed.
+`offline-build/build.log` is committed as `offline-build/build-log.txt` (same bytes). Check the committed entries:
+
+```bash
+cd wave1 && grep -v -E "offline-build/(arda_ringbuf_reader|foedus_gen18_loader|.*\.o|.*\.skel\.h|build\.log)$" SHA256SUMS | sha256sum -c
+sha256sum offline-build/build-log.txt   # expect 7ca71058... as listed for ./offline-build/build.log
+```
+
+Per-file hashes of everything added in this sync: `SYNC_SHA256SUMS` (in this directory).
+
+Wave 1 live activation stays blocked until the Gen18 R1 72h soak ends (Thu 24 Dec 2026 10:16:03 SAST).
+Wave 3 verdict: the IPE policy must be PKCS#7-signed before the kernel accepts it; nothing was loaded.
+
+Offline Wave 1 suite from a checkout: `test_wave1_pipeline.py` expects the compiled reader at
+`offline-build/arda_ringbuf_reader`, which is deliberately not committed. On a scratch copy, rebuild it first
+(`cc -O2 -g -Wall -Wextra -Werror -o offline-build/arda_ringbuf_reader arda_ringbuf_reader.c -lbpf`).
+19 of the 20 tests then pass. `test_17_cutover_soak_guard_refuses_apply_before_soak_end` still fails, because the
+cutover script's seal check needs the four excluded compiled outputs. In the sealed Lenovo directory, which has
+those outputs, all 20 tests pass.

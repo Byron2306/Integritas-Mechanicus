@@ -1,0 +1,535 @@
+--- /data/byron/PROBATIO-GEN18-ROLLOUT-PREP/wave1/reference/arda_ringbuf_consumer.py.installed-0403b03b	2026-12-21 11:00:25.642426116 +0200
++++ /data/byron/PROBATIO-GEN18-ROLLOUT-PREP/wave1/arda_ringbuf_consumer.py	2026-12-21 11:04:07.351990271 +0200
+@@ -16,12 +16,98 @@
+ from pathlib import Path
+ from typing import Any, Dict, Iterable, List, Optional, Sequence
+ 
++import os
++import select
++import signal
++import time
++
++# --- Wave 1 offline prep (2026-12-21): robust foedus_evidence_archive resolution -----------------
++# The installed layout is /usr/local/libexec/arda/foedus/gen18/arda_ringbuf_consumer.py, so
++# parents[2] is /usr/local/libexec/arda and the historical "gen16/foedus-sophia" candidate does not
++# exist there (ModuleNotFoundError). Search, in order:
++#   1. $ARDA_FOEDUS_LIB_DIR
++#   2. the directory holding this file and its parents (covers <foedus>/gen18/ and repo layouts)
++#   3. <repo>/gen16/foedus-sophia               (source checkout layout)
++#   4. /usr/local/libexec/arda/foedus           (installed location)
++#   5. /usr/local/libexec/arda/gen16/foedus-sophia (historical path, kept for compatibility)
++# The first directory that contains foedus_evidence_archive.py is prepended to sys.path.
++_HERE = Path(__file__).resolve().parent
+ REPO_ROOT = Path(__file__).resolve().parents[2]
+ FOEDUS_SOPHIA_DIR = REPO_ROOT / "gen16" / "foedus-sophia"
+-if str(FOEDUS_SOPHIA_DIR) not in sys.path:
++
++
++def foedus_lib_candidates() -> List[Path]:
++    cands: List[Path] = []
++    env = os.environ.get("ARDA_FOEDUS_LIB_DIR", "").strip()
++    if env:
++        cands.append(Path(env))
++    cands.append(_HERE)
++    cands.extend(_HERE.parents)
++    cands.append(FOEDUS_SOPHIA_DIR)  # source checkout layout first, so repo tests use the repo library
++    cands.append(Path("/usr/local/libexec/arda/foedus"))
++    cands.append(Path("/usr/local/libexec/arda/gen16/foedus-sophia"))
++    out: List[Path] = []
++    seen = set()
++    for c in cands:
++        k = str(c)
++        if k not in seen:
++            seen.add(k)
++            out.append(c)
++    return out
++
++
++def resolve_foedus_lib_dir() -> Optional[Path]:
++    for c in foedus_lib_candidates():
++        try:
++            if (c / "foedus_evidence_archive.py").is_file():
++                return c
++        except OSError:
++            continue
++    return None
++
++
++FOEDUS_LIB_DIR = resolve_foedus_lib_dir()
++if FOEDUS_LIB_DIR is not None and str(FOEDUS_LIB_DIR) in sys.path:
++    sys.path.remove(str(FOEDUS_LIB_DIR))
++if FOEDUS_LIB_DIR is not None:
++    sys.path.insert(0, str(FOEDUS_LIB_DIR))
++elif str(FOEDUS_SOPHIA_DIR) not in sys.path:
+     sys.path.insert(0, str(FOEDUS_SOPHIA_DIR))
+ 
+-from foedus_evidence_archive import EvidenceArchive, utc_now_iso, verify_archive  # noqa: E402
++try:
++    import foedus_evidence_archive as _fea  # noqa: E402
++    from foedus_evidence_archive import EvidenceArchive, utc_now_iso, verify_archive  # noqa: E402
++except ModuleNotFoundError as exc:  # pragma: no cover - diagnostic path
++    sys.stderr.write(
++        "arda_ringbuf_consumer: cannot import foedus_evidence_archive; searched: "
++        + ", ".join(str(c) for c in foedus_lib_candidates())
++        + " (set ARDA_FOEDUS_LIB_DIR)\n"
++    )
++    raise exc
++
++# The installed /usr/local/libexec/arda/foedus/foedus_evidence_archive.py predates
++# EvidenceArchive.append_audit_event (present in the repo copy). Provide an identical shim so the
++# consumer works against either copy without modifying the installed archive library.
++_ALLOWED_AUDIT_SCHEMAS = (
++    "arda.audit.ringbuf-event.v1",
++    "arda.audit.loss-receipt.v1",
++    "arda.audit.accounting-receipt.v1",
++    "arda.audit.stream-receipt.v1",
++)
++ARCHIVE_APPEND_SHIM_USED = not hasattr(EvidenceArchive, "append_audit_event")
++
++
++def archive_append_audit_event(archive: Any, event: Dict[str, Any], *, ts_utc: Optional[str] = None) -> Dict[str, Any]:
++    """Append via EvidenceArchive.append_audit_event when present, else validate + append (fsync'd)."""
++    meth = getattr(archive, "append_audit_event", None)
++    if callable(meth):
++        return meth(event, ts_utc=ts_utc)
++    if not isinstance(event, dict):
++        raise _fea.ArchiveError("audit_event_must_be_dict")
++    schema = event.get("schema")
++    if schema not in _ALLOWED_AUDIT_SCHEMAS:
++        raise _fea.ArchiveError(f"unsupported_audit_schema:{schema!r}")
++    return archive.append(event, ts_utc=ts_utc)
+ 
+ # Exact ABI parity with bpf/arda_physical_lsm.foedus-gen18.c struct arda_audit_event_v1 (96 bytes)
+ AUDIT_EVENT_STRUCT = struct.Struct("<5Q10I16s")
+@@ -447,7 +533,7 @@
+ 
+         archived_events: List[Dict[str, Any]] = []
+         for ev in to_append:
+-            archived_events.append(self.archive.append_audit_event(ev, ts_utc=now))
++            archived_events.append(archive_append_audit_event(self.archive, ev, ts_utc=now))
+         if self.deduplicate:
+             self._seen = seen
+             self._seen.update(batch_new)
+@@ -463,11 +549,11 @@
+                 pending=accounting["pending"],
+                 ts_utc=now,
+             )
+-            loss_receipt_entry = self.archive.append_audit_event(loss_obj, ts_utc=now)
++            loss_receipt_entry = archive_append_audit_event(self.archive, loss_obj, ts_utc=now)
+ 
+         accounting_entry: Optional[Dict[str, Any]] = None
+         if append_accounting_receipt:
+-            accounting_entry = self.archive.append_audit_event(accounting, ts_utc=now)
++            accounting_entry = archive_append_audit_event(self.archive, accounting, ts_utc=now)
+ 
+         if accounting["invariant_ok"]:
+             self.seq_watermark = curr_seq
+@@ -532,6 +618,382 @@
+     return 0 if res["ok"] else 1
+ 
+ 
++
++# --- Wave 1 offline prep: live stream consumer ---------------------------------------------------
++SCHEMA_STREAM_RECEIPT = "arda.audit.stream-receipt.v1"
++SCHEMA_STREAM_SUMMARY = "arda.gen18.wave1.consume_stream_summary.v1"
++
++_STREAM_STOP = {"requested": False, "signal": None}
++
++
++def _stream_signal_handler(signum: int, _frame: Any) -> None:
++    _STREAM_STOP["requested"] = True
++    _STREAM_STOP["signal"] = signal.Signals(signum).name
++
++
++def read_boot_id() -> Optional[str]:
++    try:
++        v = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
++        return v or None
++    except OSError:
++        return None
++
++
++class StreamSequenceTracker:
++    """Per-CPU sequence-gap / loss / duplicate / regression tracker for arda_audit_event_v1.
++
++    arda_audit_seq is a PERCPU counter incremented once per emitted event (including events lost on
++    ringbuf reserve failure), so on each CPU the seq values of delivered records are strictly
++    increasing and a jump seq > last + 1 means (seq - last - 1) events were lost on that CPU.
++    Events lost after the last delivered record of a CPU cannot be seen from the record stream
++    alone; they are only visible if the per-CPU arda_audit_loss_counters map is sampled
++    (--loss-counter-file), and are otherwise bounded at the next event from that CPU.
++    """
++
++    def __init__(self, *, assume_start_at_one: bool = True) -> None:
++        self.assume_start_at_one = assume_start_at_one
++        self.last_seq: Dict[int, int] = {}
++        self.first_seq: Dict[int, int] = {}
++        self.per_cpu_records: Dict[int, int] = {}
++        self.per_cpu_gaps: Dict[int, int] = {}
++        self.gap_events: List[Dict[str, Any]] = []
++        self.seq_gap_lost_total = 0
++        self.duplicates = 0
++        self.regressions = 0
++        self.records = 0
++
++    def observe(self, raw: bytes) -> int:
++        """Return the loss delta attributed to this record (gap before it)."""
++        fields = AUDIT_EVENT_STRUCT.unpack(raw)
++        seq = int(fields[1])
++        cpu = int(fields[6])
++        self.records += 1
++        self.per_cpu_records[cpu] = self.per_cpu_records.get(cpu, 0) + 1
++        delta = 0
++        if cpu not in self.last_seq:
++            self.first_seq[cpu] = seq
++            if self.assume_start_at_one and seq > 1:
++                delta = seq - 1
++        else:
++            last = self.last_seq[cpu]
++            if seq == last:
++                self.duplicates += 1
++                return 0
++            if seq < last:
++                self.regressions += 1
++                self.gap_events.append({"cpu": cpu, "kind": "seq_regression", "prev_seq": last, "seq": seq})
++                return 0
++            if seq > last + 1:
++                delta = seq - last - 1
++        self.last_seq[cpu] = seq
++        if delta:
++            self.seq_gap_lost_total += delta
++            self.per_cpu_gaps[cpu] = self.per_cpu_gaps.get(cpu, 0) + delta
++            self.gap_events.append({
++                "cpu": cpu,
++                "kind": "seq_gap",
++                "prev_seq": seq - delta - 1,
++                "seq": seq,
++                "lost": delta,
++            })
++        return delta
++
++
++def _write_json_atomic(path: Path, obj: Dict[str, Any]) -> None:
++    tmp = path.with_name(path.name + f".tmp.{os.getpid()}")
++    data = json.dumps(obj, indent=2, sort_keys=True) + "\n"
++    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
++    try:
++        os.write(fd, data.encode("utf-8"))
++        os.fsync(fd)
++    finally:
++        os.close(fd)
++    os.replace(tmp, path)
++
++
++class StreamConsumer:
++    """Consumes framed 96-byte records and appends them (fsync'd, hash-chained) to AETERNITAS."""
++
++    def __init__(
++        self,
++        archive_dir: Path,
++        *,
++        batch_size: int = 64,
++        flush_interval_s: float = 1.0,
++        boot_id: Optional[str] = None,
++        accounting_receipts: bool = True,
++        assume_start_at_one: bool = True,
++    ) -> None:
++        self.archive_dir = Path(archive_dir)
++        self.archive_dir.mkdir(parents=True, exist_ok=True)
++        self.archive = EvidenceArchive(self.archive_dir)
++        self.consumer = AuditRingbufConsumer(self.archive, boot_id=boot_id)
++        self.batch_size = max(1, batch_size)
++        self.flush_interval_s = max(0.05, flush_interval_s)
++        self.accounting_receipts = accounting_receipts
++        self.tracker = StreamSequenceTracker(assume_start_at_one=assume_start_at_one)
++        self.pending: List[bytes] = []
++        self.pending_gap_loss = 0
++        self.batches = 0
++        self.appended_events = 0
++        self.duplicates_skipped = 0
++        self.loss_receipts = 0
++        self.decode_errors = 0
++        self.kernel_loss_reported: Optional[int] = None
++        self.errors: List[str] = []
++        self.started_utc = utc_now_iso()
++
++    def add_record(self, raw: bytes) -> None:
++        try:
++            decode_audit_event(raw)  # validate with the existing decoder before buffering
++        except AuditDecodeError as exc:
++            self.decode_errors += 1
++            self.errors.append(f"decode_error:{exc}")
++            return
++        gap = self.tracker.observe(raw)
++        self.pending.append(bytes(raw))
++        self.pending_gap_loss += gap
++
++    def flush(self) -> None:
++        if not self.pending and self.pending_gap_loss == 0:
++            return
++        records = self.pending
++        gap_loss = self.pending_gap_loss
++        self.pending = []
++        self.pending_gap_loss = 0
++        prev_seq = self.consumer.seq_watermark
++        prev_loss = self.consumer.loss_watermark
++        loss_total = prev_loss + gap_loss
++        seq_total = prev_seq + len(records) + gap_loss
++        try:
++            res = self.consumer.ingest_batch(
++                records,
++                seq_total=seq_total,
++                loss_total=loss_total,
++                append_accounting_receipt=self.accounting_receipts,
++                strict=True,
++            )
++        except (AccountingInvariantError, DuplicateConflictError, DedupHydrationError) as exc:
++            self.errors.append(f"ingest_error:{type(exc).__name__}:{exc}")
++            return
++        self.batches += 1
++        self.appended_events += int(res.get("appended_count", 0))
++        self.duplicates_skipped += int(res.get("duplicates_skipped", 0))
++        if res.get("loss_receipt_emitted"):
++            self.loss_receipts += 1
++
++    def summary(self, *, reason: str, trailing_bytes: int, exit_code: int) -> Dict[str, Any]:
++        t = self.tracker
++        return {
++            "schema": SCHEMA_STREAM_SUMMARY,
++            "started_utc": self.started_utc,
++            "finished_utc": utc_now_iso(),
++            "stop_reason": reason,
++            "stop_signal": _STREAM_STOP["signal"],
++            "archive_dir": str(self.archive_dir),
++            "foedus_lib_dir": str(FOEDUS_LIB_DIR) if FOEDUS_LIB_DIR else None,
++            "archive_append_shim_used": ARCHIVE_APPEND_SHIM_USED,
++            "records_received": t.records,
++            "records_archived": self.appended_events,
++            "duplicates_skipped": self.duplicates_skipped,
++            "batches_flushed": self.batches,
++            "loss_receipts_emitted": self.loss_receipts,
++            "seq_gap_lost_total": t.seq_gap_lost_total,
++            "seq_gap_events": t.gap_events,
++            "duplicate_seq_records": t.duplicates,
++            "seq_regressions": t.regressions,
++            "decode_errors": self.decode_errors,
++            "trailing_partial_bytes": trailing_bytes,
++            "kernel_loss_counter_reported": self.kernel_loss_reported,
++            "per_cpu_records": {str(k): v for k, v in sorted(t.per_cpu_records.items())},
++            "per_cpu_first_seq": {str(k): v for k, v in sorted(t.first_seq.items())},
++            "per_cpu_last_seq": {str(k): v for k, v in sorted(t.last_seq.items())},
++            "per_cpu_seq_gap_lost": {str(k): v for k, v in sorted(t.per_cpu_gaps.items())},
++            "errors": self.errors,
++            "exit_code": exit_code,
++        }
++
++
++def _read_kernel_loss_file(path: Optional[str]) -> Optional[int]:
++    if not path:
++        return None
++    try:
++        obj = json.loads(Path(path).read_text(encoding="utf-8"))
++    except (OSError, ValueError):
++        return None
++    if isinstance(obj, dict):
++        for k in ("loss_total", "lost_total", "lost"):
++            v = obj.get(k)
++            if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
++                return v
++    if isinstance(obj, int) and not isinstance(obj, bool) and obj >= 0:
++        return obj
++    return None
++
++
++def consume_stream(
++    fd: int,
++    archive_dir: Path,
++    *,
++    batch_size: int = 64,
++    flush_interval_s: float = 1.0,
++    boot_id: Optional[str] = None,
++    accounting_receipts: bool = True,
++    assume_start_at_one: bool = True,
++    summary_file: Optional[Path] = None,
++    loss_counter_file: Optional[str] = None,
++    receipt: bool = True,
++) -> Dict[str, Any]:
++    sc = StreamConsumer(
++        archive_dir,
++        batch_size=batch_size,
++        flush_interval_s=flush_interval_s,
++        boot_id=boot_id,
++        accounting_receipts=accounting_receipts,
++        assume_start_at_one=assume_start_at_one,
++    )
++    buf = bytearray()
++    last_flush = time.monotonic()
++    reason = "eof"
++    try:
++        os.set_blocking(fd, False)
++    except OSError:
++        pass
++    while True:
++        if _STREAM_STOP["requested"]:
++            reason = "signal"
++            # Drain whatever is already readable/buffered in the pipe before flushing.
++        try:
++            ready, _, _ = select.select([fd], [], [], min(0.25, sc.flush_interval_s))
++        except InterruptedError:
++            ready = []
++        except (OSError, ValueError):
++            reason = "input_error"
++            break
++        eof = False
++        if ready:
++            while True:
++                try:
++                    chunk = os.read(fd, 65536)
++                except BlockingIOError:
++                    break
++                except InterruptedError:
++                    continue
++                except OSError:
++                    eof = True
++                    break
++                if not chunk:
++                    eof = True
++                    break
++                buf.extend(chunk)
++                if len(chunk) < 65536:
++                    break
++            n = len(buf) // AUDIT_EVENT_SIZE
++            for i in range(n):
++                sc.add_record(bytes(buf[i * AUDIT_EVENT_SIZE : (i + 1) * AUDIT_EVENT_SIZE]))
++            del buf[: n * AUDIT_EVENT_SIZE]
++            if len(sc.pending) >= sc.batch_size:
++                sc.flush()
++                last_flush = time.monotonic()
++        if eof:
++            reason = "signal" if _STREAM_STOP["requested"] else "eof"
++            break
++        if _STREAM_STOP["requested"]:
++            # Graceful stop: drain everything the reader already wrote into the pipe
++            # (reader closes stdout after its own SIGTERM), bounded to 5 seconds.
++            reason = "signal"
++            deadline = time.monotonic() + 5.0
++            while time.monotonic() < deadline:
++                try:
++                    r2, _, _ = select.select([fd], [], [], 0.25)
++                except InterruptedError:
++                    continue
++                if not r2:
++                    continue
++                try:
++                    chunk = os.read(fd, 65536)
++                except BlockingIOError:
++                    continue
++                except InterruptedError:
++                    continue
++                except OSError:
++                    break
++                if not chunk:
++                    break
++                buf.extend(chunk)
++            n = len(buf) // AUDIT_EVENT_SIZE
++            for i in range(n):
++                sc.add_record(bytes(buf[i * AUDIT_EVENT_SIZE : (i + 1) * AUDIT_EVENT_SIZE]))
++            del buf[: n * AUDIT_EVENT_SIZE]
++            break
++        now = time.monotonic()
++        if sc.pending and (now - last_flush) >= sc.flush_interval_s:
++            sc.flush()
++            last_flush = now
++    sc.flush()
++    trailing = len(buf)
++    if trailing:
++        sc.errors.append(f"trailing_partial_record_bytes:{trailing}")
++    sc.kernel_loss_reported = _read_kernel_loss_file(loss_counter_file)
++    exit_code = 0
++    if sc.errors or sc.decode_errors:
++        exit_code = 1
++    summ = sc.summary(reason=reason, trailing_bytes=trailing, exit_code=exit_code)
++    if receipt:
++        try:
++            rec = dict(summ)
++            rec["schema"] = SCHEMA_STREAM_RECEIPT
++            rec.pop("seq_gap_events", None)
++            archive_append_audit_event(sc.archive, rec)
++        except Exception as exc:  # noqa: BLE001 - receipt failure must be reported, not hidden
++            summ["errors"].append(f"stream_receipt_error:{type(exc).__name__}:{exc}")
++            summ["exit_code"] = 1
++    summ["archive_verify"] = verify_archive(sc.archive_dir)
++    if not summ["archive_verify"].get("ok"):
++        summ["exit_code"] = 1
++    if summary_file is not None:
++        _write_json_atomic(Path(summary_file), summ)
++    return summ
++
++
++def _cmd_consume_stream(args: argparse.Namespace) -> int:
++    _STREAM_STOP["requested"] = False
++    _STREAM_STOP["signal"] = None
++    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
++        signal.signal(sig, _stream_signal_handler)
++    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
++    fd_to_close: Optional[int] = None
++    if args.fd is not None:
++        fd = args.fd
++    elif args.input and args.input != "-":
++        fd = os.open(args.input, os.O_RDONLY)
++        fd_to_close = fd
++    else:
++        fd = sys.stdin.fileno()
++    boot_id = args.boot_id
++    if boot_id == "auto":
++        boot_id = read_boot_id()
++    elif boot_id in ("", "none"):
++        boot_id = None
++    try:
++        summ = consume_stream(
++            fd,
++            Path(args.archive_dir),
++            batch_size=args.batch_size,
++            flush_interval_s=args.flush_interval,
++            boot_id=boot_id,
++            accounting_receipts=not args.no_accounting_receipts,
++            assume_start_at_one=not args.no_assume_start_at_one,
++            summary_file=Path(args.summary_file) if args.summary_file else None,
++            loss_counter_file=args.loss_counter_file,
++            receipt=not args.no_receipt,
++        )
++    finally:
++        if fd_to_close is not None:
++            os.close(fd_to_close)
++    print(json.dumps(summ, indent=2, sort_keys=True))
++    return int(summ["exit_code"])
++
+ def main(argv: Optional[List[str]] = None) -> int:
+     ap = argparse.ArgumentParser(description="ARDA GEN18 Audit RingBuf consumer & 4-way accounting CLI")
+     sub = ap.add_subparsers(dest="cmd", required=True)
+@@ -554,6 +1016,25 @@
+     p_rec.add_argument("--lost", type=int, required=True)
+     p_rec.set_defaults(func=_cmd_reconcile)
+ 
++    p_str = sub.add_parser(
++        "consume-stream",
++        help="Consume continuous framed 96-byte arda_audit_event_v1 records from stdin/--fd/--input into the archive",
++    )
++    p_str.add_argument("--archive-dir", required=True)
++    src = p_str.add_mutually_exclusive_group()
++    src.add_argument("--input", default=None, help="Input file path, or '-' for stdin (default: stdin)")
++    src.add_argument("--fd", type=int, default=None, help="Read from an already-open file descriptor")
++    p_str.add_argument("--batch-size", type=int, default=64)
++    p_str.add_argument("--flush-interval", type=float, default=1.0, help="Seconds before a partial batch is flushed")
++    p_str.add_argument("--boot-id", default="auto", help="'auto' (read /proc boot_id), 'none', or an explicit id")
++    p_str.add_argument("--summary-file", default=None, help="Write the JSON stream summary atomically here")
++    p_str.add_argument("--loss-counter-file", default=None, help="Optional JSON file with kernel loss_total to record")
++    p_str.add_argument("--no-accounting-receipts", action="store_true")
++    p_str.add_argument("--no-receipt", action="store_true", help="Do not append the final stream receipt")
++    p_str.add_argument("--no-assume-start-at-one", action="store_true",
++                       help="Do not count seq>1 on a CPU's first record as lost")
++    p_str.set_defaults(func=_cmd_consume_stream)
++
+     p_ver = sub.add_parser("verify", help="Verify AETERNITAS evidence archive hash chain")
+     p_ver.add_argument("--archive-dir", required=True)
+     p_ver.set_defaults(func=_cmd_verify)

@@ -1,0 +1,30 @@
+[Unit]
+Description=ARDA GEN18 Loss-Counted Audit RingBuf Reader + AETERNITAS Archiver (Wave 1 live pipeline)
+After=local-fs.target arda-ring0.service
+ConditionPathExists=/sys/fs/bpf/arda/arda_audit_ringbuf
+
+[Service]
+Type=simple
+Slice=system.slice
+ExecStart=/usr/local/libexec/arda/foedus/gen18/arda_ringbuf_daemon.sh
+Environment=PYTHONPATH=/usr/local/libexec/arda/foedus
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ARDA_AUDIT_RINGBUF_MAP=/sys/fs/bpf/arda/arda_audit_ringbuf
+Environment=ARDA_AUDIT_ARCHIVE_DIR=/var/lib/arda/foedus/archive
+Environment=ARDA_RINGBUF_STATE_DIR=/var/lib/arda/foedus/archive/.ringbuf-state
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+Nice=10
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/sys/fs/bpf/arda
+ReadWritePaths=/var/lib/arda/foedus/archive
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
