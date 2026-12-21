@@ -1,0 +1,96 @@
+{
+  "apiVersion": "security.kubearmor.com/v1",
+  "kind": "KubeArmorHostPolicy",
+  "metadata": {
+    "name": "arda-host-hardening"
+  },
+  "spec": {
+    "severity": 5,
+    "tags": [
+      "host-hardening",
+      "cis"
+    ],
+    "message": "Arda host hardening policy",
+    "action": "Block",
+    "defaultPosture": {
+      "process": "audit",
+      "file": "block",
+      "network": "audit"
+    },
+    "process": {
+      "matchPatterns": [
+        {
+          "pattern": ".*/nc$",
+          "fromSource": [
+            {
+              "path": "/usr/bin/bash"
+            }
+          ]
+        },
+        {
+          "pattern": ".*/ncat$"
+        },
+        {
+          "pattern": ".*/socat$"
+        }
+      ]
+    },
+    "file": {
+      "matchPaths": [
+        {
+          "path": "/etc/gshadow"
+        },
+        {
+          "path": "/boot/efi",
+          "readOnly": true
+        }
+      ],
+      "matchDirectories": [
+        {
+          "dir": "/etc/arda",
+          "recursive": true
+        }
+      ]
+    },
+    "network": {
+      "matchProtocols": [
+        {
+          "protocol": "ICMP",
+          "fromSource": [
+            {
+              "path": "/usr/bin/ping"
+            }
+          ]
+        }
+      ]
+    },
+    "capabilities": {
+      "matchCapabilities": [
+        {
+          "capability": "CAP_SYS_PTRACE",
+          "fromSource": [
+            {
+              "path": "/usr/bin/bash"
+            }
+          ]
+        }
+      ]
+    },
+    "allow": {
+      "file": [
+        {
+          "matchPaths": [
+            {
+              "path": "/etc/shadow",
+              "fromSource": [
+                {
+                  "path": "/usr/bin/passwd"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

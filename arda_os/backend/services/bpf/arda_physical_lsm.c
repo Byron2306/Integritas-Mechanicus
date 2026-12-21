@@ -16,6 +16,9 @@
 #define ARDA_DENY_REASON_INVALID_MODE 6
 #define ARDA_DENY_REASON_HARMONY_MISS 7
 #define ARDA_DENY_REASON_FSVERITY_NOT_ENABLED 8
+#define ARDA_DENY_REASON_LOCKDOWN_WRITE 9
+#define ARDA_DENY_REASON_LOCKDOWN_CONNECT 10
+#define ARDA_MAY_WRITE 0x00000002
 /* FS_VERITY_FL (include/linux/fs.h): inode has fs-verity enabled, so its
  * contents are immutable and hash-verified by the kernel against the
  * Merkle root measured at enrolment. Strict mode requires this flag:
@@ -250,6 +253,53 @@ veto:
         arda_emit_deny(&deny_event, deny_reason);
         return -1; // -EPERM
     }
+}
+
+
+/* KubeArmor-style default-posture enforcement (Block posture):
+ * in lockdown, writes and outbound connects are denied kernel-side.
+ * Per-workload path/protocol rules live in userspace
+ * (services/kubearmor_policy.py) and the TracingPolicy plane; these
+ * hooks enforce the hard posture floor that cannot be bypassed by a
+ * compromised userspace evaluator. Hook signatures match
+ * security_file_permission / security_socket_connect in vmlinux.h. */
+SEC("lsm/file_permission")
+int BPF_PROG(arda_file_permission, struct file *file, int mask, int ret)
+{
+    if (ret != 0) return ret;
+    __u32 index = 0;
+    __u32 *lockdown = bpf_map_lookup_elem(&arda_lockdown_map, &index);
+    if (!lockdown || *lockdown != ARDA_LOCKDOWN_DENY_ALL)
+        return 0;
+    if (!(mask & ARDA_MAY_WRITE))
+        return 0;
+    __u64 *deny_count = bpf_map_lookup_elem(&arda_deny_count, &index);
+    if (deny_count)
+        __sync_fetch_and_add(deny_count, 1);
+    struct arda_last_deny_event ev = {};
+    ev.inode = file->f_inode->i_ino;
+    ev.dev = file->f_inode->i_sb->s_dev;
+    ev.deny_reason = ARDA_DENY_REASON_LOCKDOWN_WRITE;
+    arda_emit_deny(&ev, ARDA_DENY_REASON_LOCKDOWN_WRITE);
+    return -1; /* -EPERM */
+}
+
+SEC("lsm/socket_connect")
+int BPF_PROG(arda_socket_connect, struct socket *sock, struct sockaddr *address,
+             int addrlen, int ret)
+{
+    if (ret != 0) return ret;
+    __u32 index = 0;
+    __u32 *lockdown = bpf_map_lookup_elem(&arda_lockdown_map, &index);
+    if (!lockdown || *lockdown != ARDA_LOCKDOWN_DENY_ALL)
+        return 0;
+    __u64 *deny_count = bpf_map_lookup_elem(&arda_deny_count, &index);
+    if (deny_count)
+        __sync_fetch_and_add(deny_count, 1);
+    struct arda_last_deny_event ev = {};
+    ev.deny_reason = ARDA_DENY_REASON_LOCKDOWN_CONNECT;
+    arda_emit_deny(&ev, ARDA_DENY_REASON_LOCKDOWN_CONNECT);
+    return -1; /* -EPERM */
 }
 
 char LICENSE[] SEC("license") = "GPL";

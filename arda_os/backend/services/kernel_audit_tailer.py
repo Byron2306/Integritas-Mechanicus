@@ -14,7 +14,7 @@ class KernelAuditTailer:
     Parses 'SYSCALL' and 'EXECVE' events into Seraph observations.
     """
     
-    def __init__(self, log_path: str = "/var/log/audit/audit.log", tracing_policy_engine: Any = None):
+    def __init__(self, log_path: str = "/var/log/audit/audit.log", tracing_policy_engine: Any = None, event_pipeline: Any = None):
         self.log_path = log_path
         self._callback = None
         self._stop_event = asyncio.Event()
@@ -22,6 +22,10 @@ class KernelAuditTailer:
         # When set, every audit EXECVE/SYSCALL event is evaluated and the
         # decision (Post/Sigkill/Override + policy name) rides in the payload.
         self.tracing_policy_engine = tracing_policy_engine
+        # Optional Tracee-style pipeline (services/tracee_pipeline.py):
+        # normalizes+enriches+signatures every event; record lands in
+        # payload["tracee"] with findings and Falco alerts when configured.
+        self.event_pipeline = event_pipeline
 
     async def start_tailing(self, callback: Any):
         """
@@ -121,6 +125,13 @@ class KernelAuditTailer:
                         decision.policy_name, pid, exe, decision.action,
                     )
             
+            if self.event_pipeline is not None:
+                record = self.event_pipeline.process(payload)
+                payload["tracee"] = {
+                    "eventName": record.get("eventName"),
+                    "findings": record.get("findings", []),
+                    "falco_alerts": record.get("falco_alerts", []),
+                }
             if self._callback:
                 # Signature: node_id, event_type, pid, payload
                 await self._callback("local-node", "REAL_TIME_AUDIT", int(pid) if pid else 0, payload)

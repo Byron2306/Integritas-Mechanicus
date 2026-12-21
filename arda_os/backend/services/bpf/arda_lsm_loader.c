@@ -273,7 +273,7 @@ static int initialize_runtime_maps(struct bpf_object *obj, const char *enforceme
 int main(int argc, char **argv) {
     struct bpf_object *obj = NULL;
     struct bpf_program *prog = NULL;
-    struct bpf_link *link = NULL;
+    /* links[] lives at attach site below (multi-program objects) */
     const char *obj_path = NULL;
     const char *pin_root = NULL;
     const char *enforcement_mode = "audit";
@@ -331,19 +331,38 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    prog = bpf_object__next_program(obj, NULL);
-    if (!prog) {
+    /* Attach EVERY program in the object (bprm + file_permission +
+     * socket_connect ...). The previous loader attached only the first
+     * program, which would have silently left later hooks unenforced. */
+    struct bpf_link *links[32];
+    int n_links = 0;
+    struct bpf_program *iter_prog;
+    bpf_object__for_each_program(iter_prog, obj) {
+        if (n_links >= 32) {
+            fprintf(stderr, "ARDA_LOADER: too many programs (>32)\n");
+            goto fail_links;
+        }
+        links[n_links] = bpf_program__attach(iter_prog);
+        if (!links[n_links]) {
+            fprintf(stderr, "ARDA_LOADER: attach failed for %s in %s\n",
+                    bpf_program__name(iter_prog), obj_path);
+            goto fail_links;
+        }
+        printf("ARDA_LOADER: attached %s\n", bpf_program__name(iter_prog));
+        n_links++;
+    }
+    if (n_links == 0) {
         fprintf(stderr, "ARDA_LOADER: no program found in %s\n", obj_path);
         bpf_object__close(obj);
         return 1;
     }
-
-    link = bpf_program__attach(prog);
-    if (!link) {
-        fprintf(stderr, "ARDA_LOADER: attach failed for %s\n", obj_path);
-        bpf_object__close(obj);
-        return 1;
-    }
+    goto attached;
+fail_links:
+    for (int i = 0; i < n_links; i++)
+        bpf_link__destroy(links[i]);
+    bpf_object__close(obj);
+    return 1;
+attached:
 
     printf("ARDA_LOADER: attached %s\n", obj_path);
     if (pin_root) {
@@ -360,7 +379,8 @@ int main(int argc, char **argv) {
         }
     }
 
-    bpf_link__destroy(link);
+    for (int i = 0; i < n_links; i++)
+        bpf_link__destroy(links[i]);
     bpf_object__close(obj);
     printf("ARDA_LOADER: detached %s\n", obj_path);
     return 0;

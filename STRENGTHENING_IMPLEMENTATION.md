@@ -10,6 +10,37 @@ paths found in the audit. All new behaviour is covered by
 
 ---
 
+## Round 2 (2026-12-21): KubeArmor / Falco / Tracee / Fulcio / in-toto / Fleet
+
+Same treatment — mechanism borrowed, fail-closed, tested
+(`arda_os/backend/tests/test_upstream2_integrations.py`, 9 tests):
+
+| Upstream | Mechanism taken | Arda implementation |
+|---|---|---|
+| kubearmor/KubeArmor | Declarative host policies: process/file/network/capability/device restrictions + per-section default posture (block/audit) + allow-lists; compiled to enforcement | `services/kubearmor_policy.py` (`KubeArmorEngine.evaluate`, `compile_to_tracing_policy()` → Tetragon TracingPolicy JSON for the round-1 engine) + sample `config/kubearmor/host_policy.json`; kernel floor in BPF (below) |
+| falcosecurity/falco | Rules language: macros/lists/rules with `condition` expressions, `append:` tuning, priorities, `%field` output | `services/falco_rules.py` (tokenizer/parser/evaluator subset; loud errors on unsupported syntax) + `config/falco/arda_default_rules.yaml` |
+| aquasecurity/tracee | Event normalization + enrichment (/proc parent/exe, binary hashing) + MITRE-mapped signature detections → sinks | `services/tracee_pipeline.py` (`normalize_event` emits Tracee schema + Falco dotted fields; `SignatureEngine`; `MemorySink`/`JsonlSink`); wired into `kernel_audit_tailer.py` (`event_pipeline=` arg) |
+| sigstore/fulcio | 10-minute code-signing certs bound to OIDC identity (email/sub/issuer), CSR-keyed, issuance logged to transparency log | `services/fulcio_ca.py` (RS256 OIDC JWT vs JWKS, ≤10-min cert issuance, hash-chained log + inclusion proofs); identity pinning for Cosign bundles: `cosign_verification.verify_fulcio_certificate_identity` |
+| in-toto/in-toto | Signed layouts (functionaries/thresholds/artifact rules) + signed links; MATCH chaining across steps | `services/intoto_attestation.py` + CLI `backend/scripts/intoto_chain.py` (`record`/`verify`) for the Valinor build lane (source → kernel → UKI → ISO) |
+| fleetdm/fleet | Scheduled osquery packs with intervals/platforms + distributed results + host vitals | `services/fleet_queries.py` (collectors: system_info/users/processes/listening_ports/software_packages/uptime; `FleetAgentCore.run_pack` scheduler; `host_vitals()` for attestation evidence) |
+
+**BPF (KubeArmor kernel floor, `arda_physical_lsm.c`):** new
+`lsm/file_permission` and `lsm/socket_connect` hooks — in lockdown mode
+writes and outbound connects are denied in-kernel (deny reasons 9/10,
+ringbuf events), so the posture floor holds even if userspace is
+compromised. **Loader fix (`arda_lsm_loader.c`):** previously attached
+only the *first* program in the object; now attaches every program
+(`bpf_object__for_each_program`) and destroys all links on shutdown —
+without this, hooks 2..n would have silently never been enforced.
+
+Operator notes: rebuild the BPF `.o` on a host with clang/libbpf (same
+as round 1 — the sandbox has no clang); load
+`config/kubearmor/host_policy.json` and `config/falco/arda_default_rules.yaml`
+via the engines above; issue Fulcio certs only against an OIDC issuer
+whose JWKS the verifier pins.
+
+---
+
 ## What was integrated, from where
 
 ### 1. Keylime → continuous off-box verifier + measured-boot replay

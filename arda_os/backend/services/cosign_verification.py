@@ -62,6 +62,23 @@ def _run_cosign(argv: List[str], timeout: int = 120) -> CosignResult:
     )
 
 
+def verify_fulcio_certificate_identity(cert_pem: Any, expected_identity: str) -> bool:
+    """Pin-check a Fulcio-issued cert's SAN identity (cosign `--certificate-identity` value).
+
+    Ties the rounds together: fulcio_ca issues 10-minute certs whose SAN
+    email/URI is the OIDC identity; verifiers extract it here instead of
+    trusting a caller-supplied string.
+    """
+    try:
+        from .fulcio_ca import certificate_identity
+    except Exception:  # pragma: no cover
+        from fulcio_ca import certificate_identity  # type: ignore
+    try:
+        return certificate_identity(cert_pem) == expected_identity
+    except Exception:
+        return False
+
+
 def verify_blob_with_bundle(
     artifact_path: str | Path,
     bundle_path: str | Path,
