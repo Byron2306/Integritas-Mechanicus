@@ -1,0 +1,28 @@
+{
+  "schema": "arda.beast.crystal_r24c_bridge_report.v1",
+  "tests_run": 13,
+  "failures": 0,
+  "errors": 0,
+  "passed": true,
+  "self_test": {
+    "schema": "arda.beast.crystal_r24c_selftest.v1",
+    "ok": true,
+    "elapsed_ms": 5.2,
+    "artifacts": {
+      "libgraph_r24_so": "/data/byron/PROBATIO-R24-QUAL/track_a/libgraph_r24.so",
+      "libgraph_r24_sha256": "b6ed42760861f5272e879b5dccc5d2a3b118ef14c67944d3b7ba8d267f930dfc",
+      "libarda_gen18_abi_so": "/data/byron/PROBATIO-R24-QUAL/track_b/libarda_gen18_abi.so",
+      "libarda_gen18_abi_sha256": "4027829f050f76dd98db23fbf4c2f5683bd96c5dca50df1a1868f09ce1824577",
+      "split_bin": "/data/byron/PROBATIO-R24-QUAL/track_a/split.bin",
+      "split_bin_sha256": "a52bc999fd6afded9bc2905240f37cbf2f43c12bb32ee84b17643e40aa17f63f"
+    },
+    "checks": {
+      "sweep_65536_modes_0_1_2": "PASS",
+      "selective_vs_dense_parity": "PASS",
+      "quorum_abi_56b_verify": "PASS",
+      "r24c_envelope_bind_verify": "PASS"
+    },
+    "sample_graph_root": "6cf94e9405ba7ccb90b8f5ad2d018aa31fa6f7d54335aa70c38649b755755ee9",
+    "sample_envelope_commitment": "f640177a09f9128b6e002cd09199aa444936593099198a480c4c3190c3be14f7"
+  }
+}

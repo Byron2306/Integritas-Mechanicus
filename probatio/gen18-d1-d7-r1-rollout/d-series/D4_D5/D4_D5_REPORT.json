@@ -1,0 +1,50 @@
+{
+  "all_passed": true,
+  "coq_axioms": 0,
+  "coq_modules_verified": [
+    "HeadAuth",
+    "R24C_Equiv"
+  ],
+  "coq_version": "8.20.1",
+  "d4_headauth_theorems": [
+    "nt03_loss_refused",
+    "custodia_violation_refused",
+    "seraph_expansion_refused",
+    "unauthenticated_eat_refused",
+    "degraded_or_stale_head_refused",
+    "cross_reboot_snapshot_refused",
+    "cross_reboot_withdrawal_refused",
+    "gen18_authenticated_admit_implies_safe_byte"
+  ],
+  "d4_summary": {
+    "all_passed": true,
+    "bijection_checks": "28/28",
+    "coq_record_fields": 21,
+    "real_bind_cases": "22/22"
+  },
+  "d5_r24c_theorems": [
+    "r24c_no_replay_equivalence",
+    "r24c_no_delayed_replay",
+    "r24c_cross_session_and_reboot_refused",
+    "r24c_withdrawal_monotonicity",
+    "r24c_atomic_commit_no_split_brain"
+  ],
+  "d5_summary": {
+    "adversarial_checks": "8/8",
+    "all_passed": true,
+    "lost_withdrawals": 0,
+    "sigkill_cuts": "12/12",
+    "torn_archive_rows": 0,
+    "torn_nonces": 0
+  },
+  "schema": "arda.probatio.d4_d5.report.v1",
+  "scope_flags": {
+    "bpf_enforcement": "UNKNOWN",
+    "execution_authority": "NONE",
+    "hardware_attestation": false,
+    "production_changes": false,
+    "soak_disturbance": false
+  },
+  "timestamp_utc": "2026-12-21T06:40:43Z",
+  "workspace": "/data/byron/PROBATIO-D-SERIES/D4_D5"
+}

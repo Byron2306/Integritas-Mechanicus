@@ -1,0 +1,227 @@
+{
+  "adversarial_cases": [
+    {
+      "attack": "00_baseline_seed_admit",
+      "detail": "280f1a86e60ad8fab51a728de8c56c3aba8b98f577fa71312fe86b378b875ed2",
+      "expected": "ADMIT",
+      "passed": true
+    },
+    {
+      "attack": "01_exact_frame_replay",
+      "detail": "stale_counter:1<=1",
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "attack": "02_stale_regressed_counter",
+      "detail": "stale_counter:1<=1",
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "attack": "03_cross_session_salt_replay",
+      "detail": "session_salt_mismatch",
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "attack": "04_cross_boot_id_replay",
+      "detail": "boot_id_mismatch",
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "attack": "05_tampered_payload_signature",
+      "detail": "invalid_signature",
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "attack": "06_pre_withdrawal_and_withdraw_stage_refused",
+      "detail": [
+        "pre_withdrawal_epoch:14<=15",
+        "stage_refused:Withdraw"
+      ],
+      "expected": "REFUSE",
+      "passed": true
+    },
+    {
+      "attack": "07_post_withdrawal_reissue_admit",
+      "detail": "59e7bcc737c3cea6b84885357ac1c6ae8668be6a1ce27ca6c8800b8d0cc917a8",
+      "expected": "ADMIT",
+      "passed": true
+    }
+  ],
+  "adversarial_db_invariants": {
+    "count": 2,
+    "integrity": "ok",
+    "tip": "59e7bcc737c3cea6b84885357ac1c6ae8668be6a1ce27ca6c8800b8d0cc917a8"
+  },
+  "adversarial_passed": 8,
+  "adversarial_total": 8,
+  "all_passed": true,
+  "schema": "arda.probatio.d5.r24c-adversarial.v1",
+  "sigkill_cases": [
+    {
+      "committed_count": 0,
+      "cut_point": "mid_write",
+      "expected_count": 0,
+      "integrity_check": "ok",
+      "kill_num": 1,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Seed",
+      "tip_sha256_prefix": "000000000000"
+    },
+    {
+      "committed_count": 0,
+      "cut_point": "pre_commit",
+      "expected_count": 0,
+      "integrity_check": "ok",
+      "kill_num": 2,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Seed",
+      "tip_sha256_prefix": "000000000000"
+    },
+    {
+      "committed_count": 1,
+      "cut_point": "post_commit",
+      "expected_count": 1,
+      "integrity_check": "ok",
+      "kill_num": 3,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Seed",
+      "tip_sha256_prefix": "0442907c8cd1"
+    },
+    {
+      "committed_count": 1,
+      "cut_point": "mid_write",
+      "expected_count": 1,
+      "integrity_check": "ok",
+      "kill_num": 4,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Withdraw",
+      "tip_sha256_prefix": "0442907c8cd1"
+    },
+    {
+      "committed_count": 1,
+      "cut_point": "pre_commit",
+      "expected_count": 1,
+      "integrity_check": "ok",
+      "kill_num": 5,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Withdraw",
+      "tip_sha256_prefix": "0442907c8cd1"
+    },
+    {
+      "committed_count": 2,
+      "cut_point": "post_commit",
+      "expected_count": 2,
+      "integrity_check": "ok",
+      "kill_num": 6,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Withdraw",
+      "tip_sha256_prefix": "82e575e2d696"
+    },
+    {
+      "committed_count": 2,
+      "cut_point": "mid_write",
+      "expected_count": 2,
+      "integrity_check": "ok",
+      "kill_num": 7,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Restore",
+      "tip_sha256_prefix": "82e575e2d696"
+    },
+    {
+      "committed_count": 2,
+      "cut_point": "pre_commit",
+      "expected_count": 2,
+      "integrity_check": "ok",
+      "kill_num": 8,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Restore",
+      "tip_sha256_prefix": "82e575e2d696"
+    },
+    {
+      "committed_count": 3,
+      "cut_point": "post_commit",
+      "expected_count": 3,
+      "integrity_check": "ok",
+      "kill_num": 9,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Restore",
+      "tip_sha256_prefix": "4548bd697e1b"
+    },
+    {
+      "committed_count": 3,
+      "cut_point": "mid_write",
+      "expected_count": 3,
+      "integrity_check": "ok",
+      "kill_num": 10,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Reissue",
+      "tip_sha256_prefix": "4548bd697e1b"
+    },
+    {
+      "committed_count": 3,
+      "cut_point": "pre_commit",
+      "expected_count": 3,
+      "integrity_check": "ok",
+      "kill_num": 11,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Reissue",
+      "tip_sha256_prefix": "4548bd697e1b"
+    },
+    {
+      "committed_count": 4,
+      "cut_point": "post_commit",
+      "expected_count": 4,
+      "integrity_check": "ok",
+      "kill_num": 12,
+      "passed": true,
+      "return_code": -9,
+      "signal": "SIGKILL(-9)",
+      "split_brain": false,
+      "stage": "Reissue",
+      "tip_sha256_prefix": "6d78162a4078"
+    }
+  ],
+  "sigkill_lost_withdrawals": 0,
+  "sigkill_passed": 12,
+  "sigkill_torn_archive_rows": 0,
+  "sigkill_torn_nonces": 0,
+  "sigkill_total": 12
+}

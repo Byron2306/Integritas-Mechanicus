@@ -1,0 +1,219 @@
+{
+  "schema": "arda.gen18.phase2_parser_tests.v1",
+  "total": 25,
+  "passed": 25,
+  "results": [
+    {
+      "case": "real_nonroot_arda_grade",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=missing status=missing quorum_ok=False approvals=0 (source=counted_approve_witnesses) distinct_domains=null mode=enforcing enforcement_mode=mandatory green_2of2=False"
+    },
+    {
+      "case": "root_green_list_approvals",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 0,
+      "expected_green_2of2": true,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=green status=evaluated quorum_ok=True approvals=2 (source=approvals_count) distinct_domains=2 mode=enforcing enforcement_mode=mandatory green_2of2=True"
+    },
+    {
+      "case": "root_green_list_only_no_count",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 0,
+      "expected_green_2of2": true,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=green status=null quorum_ok=True approvals=2 (source=len(approvals)) distinct_domains=null mode=null enforcement_mode=null green_2of2=True"
+    },
+    {
+      "case": "legacy_int_approvals",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 0,
+      "expected_green_2of2": true,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=green status=null quorum_ok=null approvals=2 (source=approvals) distinct_domains=null mode=null enforcement_mode=null green_2of2=True"
+    },
+    {
+      "case": "approvals_null",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=green status=null quorum_ok=True approvals=null (source=unknown) distinct_domains=null mode=null enforcement_mode=null green_2of2=False"
+    },
+    {
+      "case": "quorum_shadow_null",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=null status=null quorum_ok=null approvals=null (source=unknown) distinct_domains=null mode=null enforcement_mode=null green_2of2=False"
+    },
+    {
+      "case": "quorum_shadow_missing",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=null status=null quorum_ok=null approvals=null (source=unknown) distinct_domains=null mode=null enforcement_mode=null green_2of2=False"
+    },
+    {
+      "case": "insufficient_one_approval",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=insufficient status=null quorum_ok=False approvals=1 (source=approvals_count) distinct_domains=null mode=null enforcement_mode=null green_2of2=False"
+    },
+    {
+      "case": "green_but_quorum_ok_false",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=green status=null quorum_ok=False approvals=2 (source=approvals_count) distinct_domains=null mode=null enforcement_mode=null green_2of2=False"
+    },
+    {
+      "case": "witnesses_only",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 0,
+      "expected_green_2of2": true,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=green status=null quorum_ok=True approvals=2 (source=counted_approve_witnesses) distinct_domains=null mode=null enforcement_mode=null green_2of2=True"
+    },
+    {
+      "case": "empty_input",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: JSON_UNAVAILABLE (empty_input) -> treated as NOT 2/2 green"
+    },
+    {
+      "case": "garbage_input",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: JSON_UNAVAILABLE (invalid_json:Expecting value) -> treated as NOT 2/2 green"
+    },
+    {
+      "case": "top_level_list",
+      "reader": "grade-quorum --require-2of2 / rollback / grade-summary",
+      "require_rc": 1,
+      "expected_green_2of2": false,
+      "rollback_rc": 0,
+      "summary_rc": 0,
+      "pass": true,
+      "output": "POST_CUSTODIA_QUORUM: outcome=null status=null quorum_ok=null approvals=null (source=not_object) distinct_domains=null mode=null enforcement_mode=null green_2of2=False"
+    },
+    {
+      "case": "quorum-state ok",
+      "reader": "quorum-state",
+      "rc": 0,
+      "pass": true,
+      "output": "quorum_state_v1: outcome=green approvals=2 c_abi_verified=True c_abi_rc=null reason=OK writer_rc=null"
+    },
+    {
+      "case": "quorum-state nulls",
+      "reader": "quorum-state",
+      "rc": 0,
+      "pass": true,
+      "output": "quorum_state_v1: outcome=null approvals=null c_abi_verified=null c_abi_rc=null reason=null writer_rc=null"
+    },
+    {
+      "case": "quorum-state bad json",
+      "reader": "quorum-state",
+      "rc": 0,
+      "pass": true,
+      "output": "quorum-state: JSON_UNAVAILABLE (invalid_json:Expecting property name enclosed in double quotes)"
+    },
+    {
+      "case": "quorum-state missing file",
+      "reader": "quorum-state",
+      "rc": 0,
+      "pass": true,
+      "output": "quorum-state: JSON_UNAVAILABLE (read_error:FileNotFoundError)"
+    },
+    {
+      "case": "portable-proofs ok",
+      "reader": "portable-proofs",
+      "rc": 0,
+      "pass": true,
+      "output": "eat_export_rc=null eat_verify_ok=True tlog_tiles=SKIPPED_NO_ARCHIVE_RECORDS cf_rekor_spend=0"
+    },
+    {
+      "case": "portable-proofs bad",
+      "reader": "portable-proofs",
+      "rc": 0,
+      "pass": true,
+      "output": "portable-proofs: JSON_UNAVAILABLE (invalid_json:Expecting property name enclosed in double quotes)"
+    },
+    {
+      "case": "r24c-selftest real",
+      "reader": "r24c-selftest",
+      "rc": 0,
+      "pass": true,
+      "output": "ok=True elapsed_ms=6.87 checks={\"quorum_abi_56b_verify\": \"PASS\", \"r24c_envelope_bind_verify\": \"PASS\", \"selective_vs_dense_parity\": \"PASS\", \"sweep_65536_modes_0_1_2\": \"PASS\"}"
+    },
+    {
+      "case": "r24c-selftest empty",
+      "reader": "r24c-selftest",
+      "rc": 1,
+      "pass": true,
+      "output": "r24c-selftest: JSON_UNAVAILABLE (empty_input)"
+    },
+    {
+      "case": "r24c-selftest ok=false",
+      "reader": "r24c-selftest",
+      "rc": 1,
+      "pass": true,
+      "output": "ok=False elapsed_ms=null checks=null"
+    },
+    {
+      "case": "r24c-selftest missing bridge error text",
+      "reader": "r24c-selftest",
+      "rc": 1,
+      "pass": true,
+      "output": "r24c-selftest: JSON_UNAVAILABLE (invalid_json:Expecting value)"
+    },
+    {
+      "case": "gen18_quorum_state_hook._approval_count",
+      "reader": "gen18_quorum_state_hook",
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "gen18_export_portable_proofs._approval_count",
+      "reader": "gen18_export_portable_proofs",
+      "pass": true,
+      "failures": []
+    }
+  ]
+}
