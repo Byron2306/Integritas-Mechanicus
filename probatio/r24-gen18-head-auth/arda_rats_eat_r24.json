@@ -1,0 +1,29 @@
+{
+  "schema": "arda.rats.eat.v1",
+  "mode": "OFFLINE_QUALIFICATION_SIM",
+  "boot_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "active_generation": 18,
+  "submods": {
+    "quorum_state": {
+      "abi_bytes": 56,
+      "abi_version": 1,
+      "distinct_domains": [
+        "lan-acer",
+        "cloud-hf"
+      ],
+      "max_vote_age_s": 300
+    },
+    "crystal_head_auth": {
+      "coq_module": "HeadAuth.v",
+      "coqchk_verified": true,
+      "cases_passed": 14,
+      "cross_reboot_withdrawal_refused": true
+    },
+    "c2sp_tlog_tiles": {
+      "origin": "arda.probatio.r24.offline",
+      "tree_size": 14,
+      "root_sha256": "b4c7e090a8b50b800ac06dfd20f0843fc480ab2e9e9234feb3baba5dd33b703b"
+    }
+  },
+  "claims_sha256": "240e732f85a98bee6bdb82e58f586112aaab2966fce4cdb2ebc80c1b81c2a6e2"
+}
