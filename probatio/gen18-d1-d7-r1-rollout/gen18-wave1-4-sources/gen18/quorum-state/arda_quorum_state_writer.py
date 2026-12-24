@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
+import subprocess
 import re
 import struct
 import sys
@@ -280,6 +283,267 @@ def evaluate_quorum_admission(
     }
 
 
+# ---------------------------------------------------------------------------
+# Gen 18 quorum BPF map publisher (--apply)
+# ---------------------------------------------------------------------------
+# Publishes an exact 56-byte struct arda_quorum_state_v1 into the pinned
+# arda_quorum_state_map (BPF_MAP_TYPE_ARRAY, key __u32 0, value 56 bytes) that the
+# Gen 18 Wave 1 loader pins at /sys/fs/bpf/arda/arda_quorum_state_map and that
+# BEAST X6 (XDP) / X7 (LSM) read. Never mutates bpffs unless --apply is passed.
+
+SCHEMA_MAP_PUBLISH = "arda.gen18.quorum_state_map_publish.v1"
+MAP_KEY_INDEX = 0
+MAP_KEY_HEX = ("00", "00", "00", "00")
+EXPECTED_MAP_TYPE = "array"
+DEFAULT_BPFTOOL_CANDIDATES = ("/usr/sbin/bpftool", "/sbin/bpftool", "/usr/bin/bpftool")
+DEFAULT_BPFTOOL_TIMEOUT_S = 15.0
+
+# Exit codes for the publish subcommand.
+RC_OK = 0
+RC_PUBLISH_FAILED = 3
+RC_PIN_REQUIRED_MISSING = 4
+RC_INVALID_PAYLOAD = 5
+
+
+def bytes_to_hex_tokens(raw: bytes) -> List[str]:
+    return [f"{b:02x}" for b in raw]
+
+
+def build_bpftool_update_argv(bpftool: str, map_pin: str, raw: bytes) -> List[str]:
+    if len(raw) != QUORUM_STATE_SIZE:
+        raise QuorumStateError(f"invalid_quorum_state_size:{len(raw)}!=56")
+    return [bpftool, "map", "update", "pinned", map_pin, "key", "hex", *MAP_KEY_HEX,
+            "value", "hex", *bytes_to_hex_tokens(raw)]
+
+
+def build_bpftool_lookup_argv(bpftool: str, map_pin: str) -> List[str]:
+    return [bpftool, "-j", "map", "lookup", "pinned", map_pin, "key", "hex", *MAP_KEY_HEX]
+
+
+def build_bpftool_show_argv(bpftool: str, map_pin: str) -> List[str]:
+    return [bpftool, "-j", "map", "show", "pinned", map_pin]
+
+
+def resolve_bpftool(explicit: Optional[str] = None) -> Optional[str]:
+    if explicit:
+        return explicit
+    for cand in DEFAULT_BPFTOOL_CANDIDATES:
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return shutil.which("bpftool")
+
+
+def _run_bpftool(argv: Sequence[str], timeout_s: float) -> Tuple[Optional[int], str, str, Optional[str]]:
+    """Run bpftool with list args (never shell=True). Returns (rc, stdout, stderr, error_reason)."""
+    try:
+        proc = subprocess.run(list(argv), capture_output=True, text=True, check=False,
+                              timeout=timeout_s, shell=False)
+    except FileNotFoundError:
+        return None, "", "", "bpftool_not_found"
+    except PermissionError:
+        return None, "", "", "bpftool_permission_denied"
+    except subprocess.TimeoutExpired:
+        return None, "", "", f"bpftool_timeout:{timeout_s}s"
+    except OSError as exc:
+        return None, "", "", f"bpftool_os_error:{exc.__class__.__name__}"
+    return proc.returncode, proc.stdout or "", proc.stderr or "", None
+
+
+def _hex_field_to_bytes(value: Any) -> Optional[bytes]:
+    if isinstance(value, str):
+        toks = value.replace(",", " ").split()
+        if len(toks) == 1 and len(toks[0].replace("0x", "")) > 2:
+            try:
+                return bytes.fromhex(toks[0].replace("0x", ""))
+            except ValueError:
+                return None
+        try:
+            return bytes(int(tok, 16) for tok in toks)
+        except ValueError:
+            return None
+    if isinstance(value, list):
+        out = bytearray()
+        for item in value:
+            if isinstance(item, int) and not isinstance(item, bool):
+                out.append(item & 0xFF)
+            elif isinstance(item, str):
+                try:
+                    out.append(int(item, 16) & 0xFF)
+                except ValueError:
+                    return None
+            else:
+                return None
+        return bytes(out)
+    return None
+
+
+def parse_bpftool_lookup_value(stdout: str) -> Optional[bytes]:
+    """Extract the looked-up value bytes from `bpftool -j map lookup` output."""
+    try:
+        doc = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if isinstance(doc, list) and doc:
+        doc = doc[0]
+    if not isinstance(doc, dict):
+        return None
+    if "value" in doc:
+        return _hex_field_to_bytes(doc["value"])
+    vals = doc.get("values")
+    if isinstance(vals, list) and vals and isinstance(vals[0], dict):
+        return _hex_field_to_bytes(vals[0].get("value"))
+    return None
+
+
+def check_map_abi(show_stdout: str) -> Tuple[bool, str, Dict[str, Any]]:
+    try:
+        doc = json.loads(show_stdout)
+    except (json.JSONDecodeError, TypeError):
+        return False, "map_info_unparsable", {}
+    if isinstance(doc, list) and doc:
+        doc = doc[0]
+    if not isinstance(doc, dict):
+        return False, "map_info_unparsable", {}
+    info = {k: doc.get(k) for k in ("type", "key_size", "value_size", "max_entries", "id", "name")}
+    problems = []
+    if str(doc.get("type")) != EXPECTED_MAP_TYPE:
+        problems.append(f"type={doc.get('type')!r}")
+    if doc.get("key_size") != 4:
+        problems.append(f"key_size={doc.get('key_size')!r}")
+    if doc.get("value_size") != QUORUM_STATE_SIZE:
+        problems.append(f"value_size={doc.get('value_size')!r}")
+    if doc.get("max_entries") != 1:
+        problems.append(f"max_entries={doc.get('max_entries')!r}")
+    if problems:
+        return False, "map_abi_mismatch:" + ",".join(problems), info
+    return True, "map_abi_ok", info
+
+
+def probe_pin(map_pin: str) -> str:
+    """Return 'present', 'missing', or 'unreadable' for the pinned map path (no writes)."""
+    try:
+        os.stat(map_pin)
+        return "present"
+    except FileNotFoundError:
+        return "missing"
+    except NotADirectoryError:
+        return "missing"
+    except PermissionError:
+        return "unreadable"
+    except OSError:
+        return "unreadable"
+
+
+def load_publish_payload(*, bin_path: Optional[str], hex_payload: Optional[str]) -> bytes:
+    if (bin_path is None) == (hex_payload is None):
+        raise QuorumStateError("exactly_one_of_--bin_or_--hex_required")
+    if bin_path is not None:
+        try:
+            raw = Path(bin_path).read_bytes()
+        except OSError as exc:
+            raise QuorumStateError(f"bin_unreadable:{bin_path}:{exc.__class__.__name__}") from exc
+    else:
+        cleaned = "".join(str(hex_payload).split()).lower().replace("0x", "")
+        try:
+            raw = bytes.fromhex(cleaned)
+        except ValueError as exc:
+            raise QuorumStateError("invalid_hex_payload") from exc
+    if len(raw) != QUORUM_STATE_SIZE:
+        raise QuorumStateError(f"invalid_quorum_state_size:{len(raw)}!=56")
+    unpack_quorum_state_v1(raw)  # validates abi_version == 1
+    return raw
+
+
+def publish_quorum_state(
+    raw: bytes,
+    *,
+    apply: bool = False,
+    dry_run: bool = False,
+    map_pin: str = DEFAULT_PIN_PATH,
+    bpftool: Optional[str] = None,
+    require_pin: bool = False,
+    verify_readback: bool = True,
+    timeout_s: float = DEFAULT_BPFTOOL_TIMEOUT_S,
+) -> Tuple[Dict[str, Any], int]:
+    if len(raw) != QUORUM_STATE_SIZE:
+        raise QuorumStateError(f"invalid_quorum_state_size:{len(raw)}!=56")
+    decoded = unpack_quorum_state_v1(raw)
+    tool = resolve_bpftool(bpftool)
+    status: Dict[str, Any] = {
+        "schema": SCHEMA_MAP_PUBLISH,
+        "mode": "apply" if apply else ("dry_run" if dry_run else "offline"),
+        "payload_bytes": len(raw),
+        "payload_hex": raw.hex(),
+        "decoded": decoded,
+        "map_pin": map_pin,
+        "map_key_hex": " ".join(MAP_KEY_HEX),
+        "bpftool": tool,
+        "pin_state": None,
+        "map_info": None,
+        "map_updated": False,
+        "readback_match": None,
+        "reason": None,
+        "planned_command": None,
+        "require_pin": require_pin,
+    }
+    status["planned_command"] = build_bpftool_update_argv(tool or "bpftool", map_pin, raw)
+
+    if not apply and not dry_run:
+        status["reason"] = "offline_no_map_access"
+        return status, RC_OK
+
+    pin_state = probe_pin(map_pin)
+    status["pin_state"] = pin_state
+    if pin_state != "present":
+        status["reason"] = "map_pin_missing" if pin_state == "missing" else "map_pin_unreadable"
+        if require_pin:
+            return status, RC_PIN_REQUIRED_MISSING
+        return status, RC_OK
+
+    if tool is None:
+        status["reason"] = "bpftool_not_found"
+        return status, RC_PUBLISH_FAILED
+
+    rc, out, err, run_err = _run_bpftool(build_bpftool_show_argv(tool, map_pin), timeout_s)
+    if run_err or rc != 0:
+        status["reason"] = run_err or f"map_show_failed:rc={rc}"
+        status["bpftool_stderr"] = err.strip()[:500]
+        return status, RC_PUBLISH_FAILED
+    abi_ok, abi_reason, info = check_map_abi(out)
+    status["map_info"] = info
+    if not abi_ok:
+        status["reason"] = abi_reason
+        return status, RC_PUBLISH_FAILED
+
+    if dry_run and not apply:
+        status["reason"] = "dry_run_pin_present_abi_ok"
+        return status, RC_OK
+
+    rc, out, err, run_err = _run_bpftool(status["planned_command"], timeout_s)
+    status["bpftool_update_rc"] = rc
+    if run_err or rc != 0:
+        status["reason"] = run_err or f"bpftool_update_failed:rc={rc}"
+        status["bpftool_stderr"] = err.strip()[:500]
+        return status, RC_PUBLISH_FAILED
+    status["map_updated"] = True
+    status["reason"] = "map_updated"
+
+    if verify_readback:
+        rc, out, err, run_err = _run_bpftool(build_bpftool_lookup_argv(tool, map_pin), timeout_s)
+        if run_err or rc != 0:
+            status["readback_match"] = False
+            status["reason"] = "map_updated_readback_failed:" + (run_err or f"rc={rc}")
+            return status, RC_PUBLISH_FAILED
+        got = parse_bpftool_lookup_value(out)
+        status["readback_match"] = got == raw
+        if got != raw:
+            status["reason"] = "map_updated_readback_mismatch"
+            status["readback_hex"] = got.hex() if got is not None else None
+            return status, RC_PUBLISH_FAILED
+        status["reason"] = "map_updated_readback_verified"
+    return status, RC_OK
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="ARDA GEN18 Wave 2 Quorum State ABI verifier & writer")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -295,6 +559,22 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_dec = sub.add_parser("decode-hex", help="Decode 56-byte hex-encoded struct arda_quorum_state_v1")
     p_dec.add_argument("--hex", required=True)
+
+    p_pub = sub.add_parser(
+        "publish",
+        help="Publish a 56-byte struct arda_quorum_state_v1 into the pinned arda_quorum_state_map (only with --apply)",
+    )
+    src = p_pub.add_mutually_exclusive_group(required=True)
+    src.add_argument("--bin", help="Path to a 56-byte quorum_state_v1.bin")
+    src.add_argument("--hex", help="56-byte payload as hex")
+    p_pub.add_argument("--apply", action="store_true", help="Update the pinned map if it exists")
+    p_pub.add_argument("--dry-run", action="store_true", help="Check pin + map ABI and print the planned bpftool command; never writes")
+    p_pub.add_argument("--map-pin", default=DEFAULT_PIN_PATH)
+    p_pub.add_argument("--bpftool", default=None, help="bpftool binary (default: /usr/sbin/bpftool or PATH)")
+    p_pub.add_argument("--require-pin", action="store_true", help="Exit 4 if the pinned map is missing/unreadable")
+    p_pub.add_argument("--no-readback", action="store_true", help="Skip readback verification after update")
+    p_pub.add_argument("--timeout-s", type=float, default=DEFAULT_BPFTOOL_TIMEOUT_S)
+    p_pub.add_argument("--out-dir", default=None, help="Also write quorum_state_v1.bin/.publish.json copies here")
 
     args = ap.parse_args(argv)
     if args.cmd == "evaluate":
@@ -314,6 +594,34 @@ def main(argv: Optional[List[str]] = None) -> int:
         raw = bytes.fromhex(args.hex.strip())
         print(json.dumps(unpack_quorum_state_v1(raw), indent=2, sort_keys=True))
         return 0
+    if args.cmd == "publish":
+        if args.apply and args.dry_run:
+            print(json.dumps({"schema": SCHEMA_MAP_PUBLISH, "reason": "apply_and_dry_run_mutually_exclusive"}, indent=2))
+            return 2
+        try:
+            raw = load_publish_payload(bin_path=args.bin, hex_payload=args.hex)
+            status, rc = publish_quorum_state(
+                raw,
+                apply=args.apply,
+                dry_run=args.dry_run,
+                map_pin=args.map_pin,
+                bpftool=args.bpftool,
+                require_pin=args.require_pin,
+                verify_readback=not args.no_readback,
+                timeout_s=args.timeout_s,
+            )
+        except QuorumStateError as exc:
+            print(json.dumps({"schema": SCHEMA_MAP_PUBLISH, "map_updated": False,
+                              "reason": f"invalid_payload:{exc}"}, indent=2, sort_keys=True))
+            return RC_INVALID_PAYLOAD
+        if args.out_dir:
+            out_dir = Path(args.out_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "quorum_state_v1.bin").write_bytes(raw)
+            (out_dir / "quorum_state_v1.publish.json").write_text(
+                json.dumps(status, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps(status, indent=2, sort_keys=True))
+        return rc
     return 2
 
 
