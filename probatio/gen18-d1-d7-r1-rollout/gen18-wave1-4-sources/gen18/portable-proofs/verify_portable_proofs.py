@@ -290,6 +290,80 @@ def verify_tlog_tiles_dir(tiles_dir: Path) -> Dict[str, Any]:
     }
 
 
+
+def _openssl_verify_raw(pub_pem: Path, payload: bytes, sig: bytes, openssl_bin: str = "openssl") -> bool:
+    import subprocess
+    import tempfile
+    if not pub_pem.is_file() or not sig:
+        return False
+    with tempfile.TemporaryDirectory() as td:
+        mp = Path(td) / "msg.bin"
+        sp = Path(td) / "sig.bin"
+        mp.write_bytes(payload)
+        sp.write_bytes(sig)
+        res = subprocess.run(
+            [openssl_bin, "pkeyutl", "-verify", "-pubin", "-inkey", str(pub_pem), "-rawin", "-in", str(mp), "-sigfile", str(sp)],
+            capture_output=True,
+            check=False,
+        )
+        return res.returncode == 0
+
+
+def verify_eat_hybrid_signature(
+    bundle: Dict[str, Any],
+    *,
+    classical_pub: Path,
+    pq_pub: Path,
+    allowed_pq_algs: Sequence[str] = ("ML-DSA-65", "SLH-DSA-SHA2-192s"),
+    openssl_bin: str = "openssl",
+) -> Dict[str, Any]:
+    """Clean-room strict hybrid (Ed25519 + ML-DSA/SLH-DSA) verifier for arda.rats.eat.v1 bundles."""
+    errors: List[str] = []
+    env = bundle.get("pq_hybrid_signature")
+    claims = bundle.get("claims")
+    if not isinstance(env, dict) or not isinstance(claims, dict):
+        return {"ok": False, "errors": ["missing_pq_hybrid_signature_or_claims"], "classical_ok": False, "pq_ok": False}
+    if env.get("schema") != "arda.pq.hybrid-envelope.v1":
+        errors.append(f"invalid_pq_envelope_schema:{env.get('schema')}")
+    if env.get("policy") != "hybrid-both-required":
+        errors.append(f"invalid_pq_policy:{env.get('policy')}")
+    domain = env.get("domain")
+    if domain != "arda.gen18.rats-eat.v1":
+        errors.append(f"invalid_pq_domain:{domain}")
+    payload = _canonical_bytes(claims)
+    if env.get("payload_sha256") != hashlib.sha256(payload).hexdigest():
+        errors.append("pq_payload_sha256_mismatch")
+    signing_input = str(domain).encode("utf-8") + b"\x00" + payload
+
+    c_ok = False
+    c_blk = env.get("classical")
+    if not isinstance(c_blk, dict) or c_blk.get("alg") != "Ed25519":
+        errors.append("missing_or_invalid_classical_block")
+    else:
+        try:
+            c_sig = base64.b64decode(c_blk.get("sig_b64", ""), validate=True)
+            c_ok = _openssl_verify_raw(Path(classical_pub), signing_input, c_sig, openssl_bin=openssl_bin)
+        except Exception:
+            c_ok = False
+        if not c_ok:
+            errors.append("classical_signature_verification_failed")
+
+    p_ok = False
+    p_blk = env.get("pq")
+    if not isinstance(p_blk, dict) or p_blk.get("alg") not in allowed_pq_algs:
+        errors.append("missing_or_disallowed_pq_block")
+    else:
+        try:
+            p_sig = base64.b64decode(p_blk.get("sig_b64", ""), validate=True)
+            p_ok = _openssl_verify_raw(Path(pq_pub), signing_input, p_sig, openssl_bin=openssl_bin)
+        except Exception:
+            p_ok = False
+        if not p_ok:
+            errors.append("pq_signature_verification_failed")
+
+    return {"ok": len(errors) == 0 and c_ok and p_ok, "errors": errors, "classical_ok": c_ok, "pq_ok": p_ok}
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Clean-room zero-ARDA-import verifier for EAT and C2SP tlog-tiles")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -300,6 +374,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_eat.add_argument("--expected-boot-id", default=None)
     p_eat.add_argument("--expected-generation", type=int, default=None)
     p_eat.add_argument("--max-vote-age-s", type=int, default=300)
+    p_eat.add_argument("--classical-pub", default=None)
+    p_eat.add_argument("--pq-pub", default=None)
+    p_eat.add_argument("--require-hybrid-pq", action="store_true")
 
     p_tiles = sub.add_parser("verify-tiles")
     p_tiles.add_argument("--tiles-dir", required=True)
@@ -314,6 +391,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             expected_generation=args.expected_generation,
             max_vote_age_s=args.max_vote_age_s,
         )
+        if args.require_hybrid_pq or args.classical_pub or args.pq_pub:
+            if not (args.classical_pub and args.pq_pub):
+                res["ok"] = False
+                res["errors"].append("hybrid_pq_pubkeys_required")
+            else:
+                pq_res = verify_eat_hybrid_signature(
+                    bundle,
+                    classical_pub=Path(args.classical_pub),
+                    pq_pub=Path(args.pq_pub),
+                )
+                res["pq_hybrid"] = pq_res
+                if not pq_res["ok"]:
+                    res["ok"] = False
+                    res["errors"].extend(pq_res["errors"])
         print(json.dumps(res, indent=2, sort_keys=True))
         return 0 if res["ok"] else 1
     if args.cmd == "verify-tiles":

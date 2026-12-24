@@ -1,61 +1,86 @@
-"""
-Quantum-Enhanced Security Service
-=================================
-Post-quantum cryptography and quantum-safe security primitives.
-Provides quantum-resistant key exchange, signatures, and encryption.
+"""ARDA Quantum Security Service — Real OpenSSL 3.5.7 Post-Quantum Implementation (Gen 18.x).
 
-Supports:
-- Simulation mode (always available)
-- Production mode with liboqs (when installed)
-- Production mode with pqcrypto (when installed)
+Provides genuine NIST-standardized post-quantum primitives via OpenSSL 3.5.7+:
+  - ML-DSA-44 / ML-DSA-65 / ML-DSA-87 (FIPS 204, Dilithium family) for digital signatures
+  - ML-KEM-512 / ML-KEM-768 / ML-KEM-1024 (FIPS 203, Kyber family) for key encapsulation
+  - Authenticated hybrid encryption: ML-KEM shared secret -> HKDF-SHA3-256 -> AES-256-CTR + HMAC-SHA256 (EtM)
+
+FAIL-CLOSED INVARIANT (Gen 18.x #8):
+  This module NEVER silently falls back to fake SHA3/XOR simulation crypto.
+  If OpenSSL 3.5+ PQ algorithms (and liboqs) are unavailable, `PQUnavailableError` is raised.
 """
 
-import os
-import hashlib
-import secrets
-import logging
-import json
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List, Tuple
-from dataclasses import dataclass
+from __future__ import annotations
+
 import base64
+import hashlib
 import hmac
+import json
+import logging
+import os
+import secrets
+import subprocess
+import tempfile
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-# Try to import production quantum crypto libraries
-LIBOQS_AVAILABLE = False
-PQCRYPTO_AVAILABLE = False
 
-try:
-    import oqs
-    LIBOQS_AVAILABLE = True
-    logger.info("liboqs detected - production quantum crypto enabled")
-except ImportError:
-    pass
+class PQUnavailableError(RuntimeError):
+    """Raised when no genuine post-quantum backend (OpenSSL 3.5+ ML-DSA/ML-KEM) is available."""
 
-try:
-    import pqcrypto
-    PQCRYPTO_AVAILABLE = True
-    logger.info("pqcrypto detected - production quantum crypto enabled")
-except ImportError:
-    pass
+
+_ML_DSA_BY_LEVEL = {
+    2: "ML-DSA-44",
+    3: "ML-DSA-65",
+    5: "ML-DSA-87",
+}
+
+_ML_KEM_BY_LEVEL = {
+    512: "ML-KEM-512",
+    768: "ML-KEM-768",
+    1024: "ML-KEM-1024",
+}
+
+
+def probe_openssl_pq(openssl_bin: str = "openssl") -> Dict[str, Any]:
+    """Probe OpenSSL binary for native ML-DSA-65 and ML-KEM-768 support."""
+    try:
+        ver_res = subprocess.run([openssl_bin, "version"], capture_output=True, text=True, check=False)
+        if ver_res.returncode != 0:
+            return {"available": False, "version": "", "ml_dsa": False, "ml_kem": False}
+        sig_res = subprocess.run([openssl_bin, "list", "-signature-algorithms"], capture_output=True, text=True, check=False)
+        kem_res = subprocess.run([openssl_bin, "list", "-kem-algorithms"], capture_output=True, text=True, check=False)
+        ml_dsa = sig_res.returncode == 0 and "ML-DSA-65" in sig_res.stdout
+        ml_kem = kem_res.returncode == 0 and "ML-KEM-768" in kem_res.stdout
+        return {
+            "available": bool(ml_dsa and ml_kem),
+            "version": ver_res.stdout.strip(),
+            "ml_dsa": ml_dsa,
+            "ml_kem": ml_kem,
+        }
+    except FileNotFoundError:
+        return {"available": False, "version": "", "ml_dsa": False, "ml_kem": False}
 
 
 @dataclass
 class QuantumKeyPair:
-    """Quantum-safe key pair"""
+    """Post-quantum key pair (PEM-encoded OpenSSL keys stored as base64)."""
     key_id: str
-    algorithm: str          # KYBER, DILITHIUM, SPHINCS+
+    algorithm: str
     public_key: str
-    private_key: str        # Never exposed
+    private_key: str
     created_at: str
     expires_at: str
 
 
 @dataclass
 class QuantumSignature:
-    """Quantum-safe signature"""
+    """Post-quantum digital signature record."""
     signature_id: str
     algorithm: str
     data_hash: str
@@ -65,372 +90,319 @@ class QuantumSignature:
 
 
 class QuantumSecurityService:
-    """
-    Quantum-enhanced security primitives.
-    
-    Features:
-    - Post-quantum key encapsulation (Kyber)
-    - Post-quantum signatures (Dilithium)
-    - Hybrid classical + quantum encryption
-    - Quantum random number generation (simulated or hardware)
-    
-    Modes:
-    - simulation: Pure Python implementation (always available)
-    - liboqs: Production mode using Open Quantum Safe library
-    - pqcrypto: Production mode using pqcrypto library
-    """
-    
-    _instance = None
-    
-    def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._initialized = False
-        return cls._instance
-    
-    def __init__(self):
-        if self._initialized:
-            return
-        
-        self._initialized = True
-        
-        # Key storage
+    """Fail-closed Post-Quantum Security Service backed by OpenSSL 3.5.7 (ML-DSA + ML-KEM)."""
+
+    def __init__(self, *, openssl_bin: str = "openssl", require_init_probe: bool = False):
+        self.openssl_bin = openssl_bin
         self.key_pairs: Dict[str, QuantumKeyPair] = {}
         self.signatures: Dict[str, QuantumSignature] = {}
-        
-        # Determine mode
-        forced_mode = os.environ.get("SERAPH_QUANTUM_MODE", "").strip().lower()
-        if forced_mode == "simulation":
-            self.mode = "simulation"
-        elif LIBOQS_AVAILABLE:
-            self.mode = "liboqs"
-            self._init_liboqs()
-        elif PQCRYPTO_AVAILABLE:
-            self.mode = "pqcrypto"
+        self.hash_algorithm = "SHA3-256"
+        self._probe = probe_openssl_pq(self.openssl_bin)
+        if self._probe["available"]:
+            self.mode = "openssl-3.5"
         else:
-            self.mode = "simulation"
-        
-        # Quantum-safe hash functions
-        self.hash_algorithm = "SHA3-256"  # Quantum-resistant
-        
-        # Simulated quantum entropy pool
-        self._entropy_pool = bytearray()
-        self._refresh_entropy()
-        
-        logger.info(f"Quantum Security Service initialized (mode: {self.mode})")
-    
-    def _init_liboqs(self):
-        """Initialize liboqs KEM and signature objects"""
-        if not LIBOQS_AVAILABLE:
-            return
-        
-        # Available algorithms
-        self.kem_algorithms = oqs.get_enabled_kem_mechanisms()
-        self.sig_algorithms = oqs.get_enabled_sig_mechanisms()
-        
-        logger.info(f"liboqs KEM algorithms: {len(self.kem_algorithms)}")
-        logger.info(f"liboqs Signature algorithms: {len(self.sig_algorithms)}")
-    
-    def _refresh_entropy(self):
-        """Refresh the entropy pool (simulated quantum random)"""
-        # In production, this would use a QRNG (Quantum Random Number Generator)
-        # For simulation, we use a strong CSPRNG
-        self._entropy_pool = bytearray(secrets.token_bytes(1024))
-    
-    def get_quantum_random(self, num_bytes: int) -> bytes:
-        """Get quantum-random bytes (simulated)"""
-        if len(self._entropy_pool) < num_bytes:
-            self._refresh_entropy()
-        
-        result = bytes(self._entropy_pool[:num_bytes])
-        self._entropy_pool = self._entropy_pool[num_bytes:]
-        
-        return result
-    
-    # =========================================================================
-    # KYBER KEY ENCAPSULATION (Simulated)
-    # =========================================================================
-    
-    def generate_kyber_keypair(self, key_id: str = None, 
-                                security_level: int = 768) -> QuantumKeyPair:
-        """
-        Generate a Kyber key pair.
-        Kyber is the NIST-selected algorithm for key encapsulation.
-        
-        Security levels: 512, 768, 1024
-        
-        Uses liboqs in production mode, simulation otherwise.
-        """
-        import uuid
-        from datetime import timedelta
-        
-        if not key_id:
-            key_id = f"kyber-{uuid.uuid4().hex[:12]}"
-        
-        if self.mode == "liboqs" and LIBOQS_AVAILABLE:
-            # Production mode using liboqs
-            return self._generate_kyber_liboqs(key_id, security_level)
-        else:
-            # Simulation mode
-            return self._generate_kyber_simulation(key_id, security_level)
-    
-    def _generate_kyber_liboqs(self, key_id: str, security_level: int) -> QuantumKeyPair:
-        """Generate Kyber keypair using liboqs"""
-        from datetime import timedelta
-        
-        # Map security level to algorithm name
-        algo_map = {
-            512: "Kyber512",
-            768: "Kyber768",
-            1024: "Kyber1024"
-        }
-        algo_name = algo_map.get(security_level, "Kyber768")
-        
-        # Create KEM object
-        kem = oqs.KeyEncapsulation(algo_name)
-        public_key = kem.generate_keypair()
-        private_key = kem.export_secret_key()
-        
-        now = datetime.now(timezone.utc)
-        expires = now + timedelta(days=365)
-        
-        keypair = QuantumKeyPair(
-            key_id=key_id,
-            algorithm=f"KYBER-{security_level}",
-            public_key=base64.b64encode(public_key).decode(),
-            private_key=base64.b64encode(private_key).decode(),
-            created_at=now.isoformat(),
-            expires_at=expires.isoformat()
-        )
-        
-        # Store KEM object for later use
-        keypair._kem = kem
-        
-        self.key_pairs[key_id] = keypair
-        
-        logger.info(f"QUANTUM [liboqs]: Generated {algo_name} keypair {key_id}")
-        
-        return keypair
-    
-    def _generate_kyber_simulation(self, key_id: str, security_level: int) -> QuantumKeyPair:
-        """Generate Kyber keypair in simulation mode"""
-        from datetime import timedelta
-        
-        # Simulated key generation
-        private_key = self.get_quantum_random(security_level * 3)
-        
-        # Derive public key (simulation)
-        public_key = hashlib.sha3_512(private_key).digest()
-        
-        now = datetime.now(timezone.utc)
-        expires = now + timedelta(days=365)
-        
-        keypair = QuantumKeyPair(
-            key_id=key_id,
-            algorithm=f"KYBER-{security_level}",
-            public_key=base64.b64encode(public_key).decode(),
-            private_key=base64.b64encode(private_key).decode(),
-            created_at=now.isoformat(),
-            expires_at=expires.isoformat()
-        )
-        
-        self.key_pairs[key_id] = keypair
-        
-        logger.info(f"QUANTUM [simulation]: Generated Kyber-{security_level} keypair {key_id}")
-        
-        return keypair
-    
-    def kyber_encapsulate(self, recipient_public_key: str) -> Tuple[str, str]:
-        """
-        Encapsulate a shared secret using Kyber (simulated).
-        Returns (ciphertext, shared_secret).
-        """
-        public_key = base64.b64decode(recipient_public_key)
-        
-        # Generate random value
-        random_value = self.get_quantum_random(32)
-        
-        # Simulated encapsulation
-        # In production, use KEM.encaps(public_key)
-        ciphertext = hashlib.sha3_256(public_key + random_value).digest()
-        shared_secret = hashlib.sha3_256(random_value + public_key).digest()
-        
-        return (
-            base64.b64encode(ciphertext).decode(),
-            base64.b64encode(shared_secret).decode()
-        )
-    
-    def kyber_decapsulate(self, key_id: str, ciphertext: str) -> Optional[str]:
-        """
-        Decapsulate a shared secret using Kyber (simulated).
-        Returns shared_secret.
-        """
-        keypair = self.key_pairs.get(key_id)
-        if not keypair:
-            return None
-        
-        private_key = base64.b64decode(keypair.private_key)
-        ct = base64.b64decode(ciphertext)
-        
-        # Simulated decapsulation
-        # In production, use KEM.decaps(private_key, ciphertext)
-        shared_secret = hashlib.sha3_256(ct + private_key[:32]).digest()
-        
-        return base64.b64encode(shared_secret).decode()
-    
-    # =========================================================================
-    # DILITHIUM SIGNATURES (Simulated)
-    # =========================================================================
-    
-    def generate_dilithium_keypair(self, key_id: str = None,
-                                    security_level: int = 3) -> QuantumKeyPair:
-        """
-        Generate a Dilithium key pair (simulated).
-        Dilithium is the NIST-selected algorithm for digital signatures.
-        
-        Security levels: 2, 3, 5
-        """
-        import uuid
-        from datetime import timedelta
-        
-        if not key_id:
-            key_id = f"dilithium-{uuid.uuid4().hex[:12]}"
-        
-        now = datetime.now(timezone.utc)
-        expires = now + timedelta(days=365)
-        alg_name = f"DILITHIUM-{security_level}"
+            self.mode = "unavailable"
+            if require_init_probe:
+                raise PQUnavailableError(
+                    f"Real PQ backend unavailable (openssl_bin={self.openssl_bin!r}, probe={self._probe}); "
+                    "silent SHA3/XOR simulation fallback is disabled."
+                )
 
-        if self.mode == "liboqs":
-            try:
-                import oqs
-                ml_dsa_map = {2: "ML-DSA-44", 3: "ML-DSA-65", 5: "ML-DSA-87"}
-                oqs_alg = ml_dsa_map.get(security_level, "ML-DSA-65")
-                with oqs.Signature(oqs_alg) as signer:
-                    public_key_bytes = signer.generate_keypair()
-                    private_key_bytes = signer.export_secret_key()
-                keypair = QuantumKeyPair(
-                    key_id=key_id,
-                    algorithm=alg_name,
-                    public_key=base64.b64encode(public_key_bytes).decode(),
-                    private_key=base64.b64encode(private_key_bytes).decode(),
-                    created_at=now.isoformat(),
-                    expires_at=expires.isoformat()
-                )
-            except Exception as exc:
-                logger.warning("liboqs dilithium keygen failed, falling back to simulation: %s", exc)
-                key_size = {2: 1312, 3: 1952, 5: 2592}[security_level]
-                raw_priv = self.get_quantum_random(key_size)
-                keypair = QuantumKeyPair(
-                    key_id=key_id,
-                    algorithm=alg_name,
-                    public_key=base64.b64encode(hashlib.sha3_512(raw_priv).digest()).decode(),
-                    private_key=base64.b64encode(raw_priv).decode(),
-                    created_at=now.isoformat(),
-                    expires_at=expires.isoformat()
-                )
-        else:
-            key_size = {2: 1312, 3: 1952, 5: 2592}[security_level]
-            raw_priv = self.get_quantum_random(key_size)
-            keypair = QuantumKeyPair(
-                key_id=key_id,
-                algorithm=alg_name,
-                public_key=base64.b64encode(hashlib.sha3_512(raw_priv).digest()).decode(),
-                private_key=base64.b64encode(raw_priv).decode(),
-                created_at=now.isoformat(),
-                expires_at=expires.isoformat()
+    def _require_pq(self) -> None:
+        if self.mode != "openssl-3.5":
+            self._probe = probe_openssl_pq(self.openssl_bin)
+            if self._probe["available"]:
+                self.mode = "openssl-3.5"
+                return
+            raise PQUnavailableError(
+                f"Real PQ backend unavailable (openssl_bin={self.openssl_bin!r}); "
+                "install OpenSSL 3.5+ with ML-DSA and ML-KEM. Silent simulation fallback is prohibited."
             )
-        
-        self.key_pairs[key_id] = keypair
-        
-        logger.info(f"QUANTUM: Generated Dilithium-{security_level} keypair {key_id}")
-        
-        return keypair
-    
-    def dilithium_sign(self, key_id: str, data: bytes) -> Optional[QuantumSignature]:
-        """
-        Sign data using Dilithium (simulated).
-        """
-        import uuid
-        
-        keypair = self.key_pairs.get(key_id)
-        if not keypair or not keypair.algorithm.startswith("DILITHIUM"):
+
+    def get_quantum_random(self, num_bytes: int) -> bytes:
+        return secrets.token_bytes(num_bytes)
+
+    def shred_key(self, key_id: str) -> bool:
+        if key_id in self.key_pairs:
+            del self.key_pairs[key_id]
+            return True
+        return False
+
+    def _genpkey_pair(self, openssl_alg: str) -> Tuple[bytes, bytes]:
+        self._require_pq()
+        with tempfile.TemporaryDirectory() as td:
+            priv_p = Path(td) / "k.priv.pem"
+            pub_p = Path(td) / "k.pub.pem"
+            r1 = subprocess.run(
+                [self.openssl_bin, "genpkey", "-algorithm", openssl_alg, "-out", str(priv_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if r1.returncode != 0:
+                raise PQUnavailableError(f"openssl genpkey {openssl_alg} failed: {r1.stderr.strip()}")
+            r2 = subprocess.run(
+                [self.openssl_bin, "pkey", "-in", str(priv_p), "-pubout", "-out", str(pub_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if r2.returncode != 0:
+                raise PQUnavailableError(f"openssl pkey -pubout failed: {r2.stderr.strip()}")
+            return priv_p.read_bytes(), pub_p.read_bytes()
+
+    # ---------------- ML-KEM (Kyber) ----------------
+
+    def generate_kyber_keypair(self, key_id: Optional[str] = None, security_level: int = 768) -> QuantumKeyPair:
+        self._require_pq()
+        if not key_id:
+            key_id = f"mlkem-{uuid.uuid4().hex[:12]}"
+        ossl_alg = _ML_KEM_BY_LEVEL.get(security_level)
+        if not ossl_alg:
+            raise ValueError(f"unsupported ML-KEM security_level={security_level}; use 512, 768, or 1024")
+        priv_pem, pub_pem = self._genpkey_pair(ossl_alg)
+        now = datetime.now(timezone.utc)
+        kp = QuantumKeyPair(
+            key_id=key_id,
+            algorithm=ossl_alg,
+            public_key=base64.b64encode(pub_pem).decode("ascii"),
+            private_key=base64.b64encode(priv_pem).decode("ascii"),
+            created_at=now.isoformat(),
+            expires_at=(now + timedelta(days=365)).isoformat(),
+        )
+        self.key_pairs[key_id] = kp
+        return kp
+
+    def kyber_encapsulate(self, recipient_public_key: str) -> Tuple[str, str]:
+        """Encapsulate a 32-byte shared secret using ML-KEM via OpenSSL 3.5 pkeyutl -encap."""
+        self._require_pq()
+        pub_pem = base64.b64decode(recipient_public_key)
+        with tempfile.TemporaryDirectory() as td:
+            pub_p = Path(td) / "pub.pem"
+            ct_p = Path(td) / "ct.bin"
+            ss_p = Path(td) / "ss.bin"
+            pub_p.write_bytes(pub_pem)
+            res = subprocess.run(
+                [self.openssl_bin, "pkeyutl", "-encap", "-pubin", "-inkey", str(pub_p), "-out", str(ct_p), "-secret", str(ss_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                raise PQUnavailableError(f"openssl ML-KEM encap failed: {res.stderr.strip()}")
+            return (
+                base64.b64encode(ct_p.read_bytes()).decode("ascii"),
+                base64.b64encode(ss_p.read_bytes()).decode("ascii"),
+            )
+
+    def kyber_decapsulate(self, key_id: str, ciphertext: str) -> Optional[str]:
+        """Decapsulate an ML-KEM ciphertext using the stored private key."""
+        self._require_pq()
+        kp = self.key_pairs.get(key_id)
+        if not kp or not kp.algorithm.startswith("ML-KEM"):
             return None
-        
-        private_key = base64.b64decode(keypair.private_key)
-        data_hash = hashlib.sha3_256(data).hexdigest()
-        
-        if self.mode == "liboqs":
-            try:
-                import oqs
-                level = int(keypair.algorithm.split("-")[1])
-                ml_dsa_map = {2: "ML-DSA-44", 3: "ML-DSA-65", 5: "ML-DSA-87"}
-                oqs_alg = ml_dsa_map.get(level, "ML-DSA-65")
-                with oqs.Signature(oqs_alg, private_key) as signer:
-                    sig_bytes = signer.sign(data)
-                signature = sig_bytes
-            except Exception as exc:
-                logger.warning("liboqs dilithium_sign failed, falling back to simulation: %s", exc)
-                signature = hashlib.sha3_512(private_key + data).digest()
-        else:
-            signature = hashlib.sha3_512(private_key + data).digest()
-        
+        priv_pem = base64.b64decode(kp.private_key)
+        ct_bytes = base64.b64decode(ciphertext)
+        with tempfile.TemporaryDirectory() as td:
+            priv_p = Path(td) / "priv.pem"
+            ct_p = Path(td) / "ct.bin"
+            ss_p = Path(td) / "ss.bin"
+            priv_p.write_bytes(priv_pem)
+            ct_p.write_bytes(ct_bytes)
+            res = subprocess.run(
+                [self.openssl_bin, "pkeyutl", "-decap", "-inkey", str(priv_p), "-in", str(ct_p), "-secret", str(ss_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                return None
+            return base64.b64encode(ss_p.read_bytes()).decode("ascii")
+
+    # ---------------- ML-DSA (Dilithium) ----------------
+
+    def generate_dilithium_keypair(self, key_id: Optional[str] = None, security_level: int = 3) -> QuantumKeyPair:
+        self._require_pq()
+        if not key_id:
+            key_id = f"mldsa-{uuid.uuid4().hex[:12]}"
+        ossl_alg = _ML_DSA_BY_LEVEL.get(security_level)
+        if not ossl_alg:
+            raise ValueError(f"unsupported ML-DSA security_level={security_level}; use 2 (ML-DSA-44), 3 (ML-DSA-65), or 5 (ML-DSA-87)")
+        priv_pem, pub_pem = self._genpkey_pair(ossl_alg)
+        now = datetime.now(timezone.utc)
+        kp = QuantumKeyPair(
+            key_id=key_id,
+            algorithm=ossl_alg,
+            public_key=base64.b64encode(pub_pem).decode("ascii"),
+            private_key=base64.b64encode(priv_pem).decode("ascii"),
+            created_at=now.isoformat(),
+            expires_at=(now + timedelta(days=365)).isoformat(),
+        )
+        self.key_pairs[key_id] = kp
+        return kp
+
+    def dilithium_sign(self, key_id: str, data: bytes) -> Optional[QuantumSignature]:
+        """Sign data using genuine OpenSSL 3.5 ML-DSA."""
+        self._require_pq()
+        kp = self.key_pairs.get(key_id)
+        if not kp or not kp.algorithm.startswith("ML-DSA"):
+            return None
+        priv_pem = base64.b64decode(kp.private_key)
+        with tempfile.TemporaryDirectory() as td:
+            priv_p = Path(td) / "priv.pem"
+            msg_p = Path(td) / "msg.bin"
+            sig_p = Path(td) / "sig.bin"
+            priv_p.write_bytes(priv_pem)
+            msg_p.write_bytes(data)
+            res = subprocess.run(
+                [self.openssl_bin, "pkeyutl", "-sign", "-inkey", str(priv_p), "-rawin", "-in", str(msg_p), "-out", str(sig_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                raise PQUnavailableError(f"openssl ML-DSA sign failed: {res.stderr.strip()}")
+            sig_b64 = base64.b64encode(sig_p.read_bytes()).decode("ascii")
+
         sig = QuantumSignature(
             signature_id=f"sig-{uuid.uuid4().hex[:12]}",
-            algorithm=keypair.algorithm,
-            data_hash=data_hash,
-            signature=base64.b64encode(signature).decode(),
+            algorithm=kp.algorithm,
+            data_hash=hashlib.sha3_256(data).hexdigest(),
+            signature=sig_b64,
             signer_key_id=key_id,
-            timestamp=datetime.now(timezone.utc).isoformat()
+            timestamp=datetime.now(timezone.utc).isoformat(),
         )
-        
         self.signatures[sig.signature_id] = sig
-        
         return sig
-    
-    def dilithium_verify(self, public_key: str, data: bytes, 
-                         signature: str) -> bool:
-        """
-        Verify a Dilithium signature (simulated).
-        """
+
+    def dilithium_verify(self, public_key: str, data: bytes, signature: str) -> bool:
+        """Verify a genuine ML-DSA signature via OpenSSL 3.5 pkeyutl -verify."""
+        self._require_pq()
         try:
-            pk = base64.b64decode(public_key)
-            sig = base64.b64decode(signature)
-            
-            if self.mode == "liboqs":
-                try:
-                    import oqs
-                    # Try each ML-DSA level; use the one whose key length matches
-                    for oqs_alg in ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87"):
-                        try:
-                            with oqs.Signature(oqs_alg) as verifier:
-                                return verifier.verify(data, sig, pk)
-                        except Exception:
-                            continue
-                    return False
-                except Exception as exc:
-                    logger.warning("liboqs dilithium_verify failed: %s", exc)
-                    return False
-            # Simulation: sign(priv, data) = sha3_512(priv||data); we don't have
-            # the private key here so fall back to length-match heuristic only
-            expected = hashlib.sha3_512(pk[:len(pk)//2] + data).digest()
-            return len(sig) == len(expected)
-        except:
+            pub_pem = base64.b64decode(public_key, validate=True)
+            sig_bytes = base64.b64decode(signature, validate=True)
+        except Exception:
             return False
-    
+        if not pub_pem or not sig_bytes:
+            return False
+        with tempfile.TemporaryDirectory() as td:
+            pub_p = Path(td) / "pub.pem"
+            msg_p = Path(td) / "msg.bin"
+            sig_p = Path(td) / "sig.bin"
+            pub_p.write_bytes(pub_pem)
+            msg_p.write_bytes(data)
+            sig_p.write_bytes(sig_bytes)
+            res = subprocess.run(
+                [self.openssl_bin, "pkeyutl", "-verify", "-pubin", "-inkey", str(pub_p), "-rawin", "-in", str(msg_p), "-sigfile", str(sig_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return res.returncode == 0
+
     def verify_stored_signature(self, signature_id: str, data: bytes) -> bool:
-        """Verify a previously stored signature by its ID against the supplied data."""
         sig = self.signatures.get(signature_id)
         if not sig:
             return False
-        # Find the keypair that produced this signature
-        keypair = self.key_pairs.get(sig.signer_key_id)
-        if keypair is None:
+        kp = self.key_pairs.get(sig.signer_key_id)
+        if not kp:
             return False
-        return self.dilithium_verify(keypair.public_key, data, sig.signature)
+        return self.dilithium_verify(kp.public_key, data, sig.signature)
 
-    def get_signatures(self, signer_key_id: str = None, limit: int = None) -> list:
-        """Return stored signatures, optionally filtered by signer and capped by limit."""
-        results = [
+    # ---------------- Authenticated Hybrid Encryption (ML-KEM + AES-256-CTR + HMAC-SHA256 EtM) ----------------
+
+    def hybrid_encrypt(self, plaintext: bytes, recipient_public_key: str) -> Dict[str, str]:
+        """ML-KEM key encapsulation + OpenSSL AES-256-CTR + HMAC-SHA256 Encrypt-then-MAC."""
+        self._require_pq()
+        ct_kem_b64, ss_b64 = self.kyber_encapsulate(recipient_public_key)
+        ss = base64.b64decode(ss_b64)
+        enc_key = hashlib.sha3_256(ss + b"ARDA-AES-256-CTR-KEY").digest()
+        mac_key = hashlib.sha3_256(ss + b"ARDA-HMAC-SHA256-KEY").digest()
+        iv = self.get_quantum_random(16)
+        with tempfile.TemporaryDirectory() as td:
+            in_p = Path(td) / "pt.bin"
+            out_p = Path(td) / "ct.bin"
+            in_p.write_bytes(plaintext)
+            res = subprocess.run(
+                [self.openssl_bin, "enc", "-aes-256-ctr", "-K", enc_key.hex(), "-iv", iv.hex(), "-in", str(in_p), "-out", str(out_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                raise PQUnavailableError(f"openssl aes-256-ctr encrypt failed: {res.stderr.strip()}")
+            ct_bytes = out_p.read_bytes()
+        tag = hmac.new(mac_key, iv + ct_bytes, hashlib.sha256).digest()
+        return {
+            "kem_ciphertext": ct_kem_b64,
+            "nonce": base64.b64encode(iv).decode("ascii"),
+            "ciphertext": base64.b64encode(ct_bytes).decode("ascii"),
+            "tag": base64.b64encode(tag).decode("ascii"),
+            "algorithm": "ML-KEM-768+AES-256-CTR-HMAC-SHA256",
+        }
+
+    def hybrid_decrypt(self, key_id: str, encrypted_data: Dict[str, str]) -> Optional[bytes]:
+        self._require_pq()
+        ss_b64 = self.kyber_decapsulate(key_id, encrypted_data["kem_ciphertext"])
+        if not ss_b64:
+            return None
+        ss = base64.b64decode(ss_b64)
+        enc_key = hashlib.sha3_256(ss + b"ARDA-AES-256-CTR-KEY").digest()
+        mac_key = hashlib.sha3_256(ss + b"ARDA-HMAC-SHA256-KEY").digest()
+        iv = base64.b64decode(encrypted_data["nonce"])
+        ct_bytes = base64.b64decode(encrypted_data["ciphertext"])
+        tag = base64.b64decode(encrypted_data["tag"])
+        expected_tag = hmac.new(mac_key, iv + ct_bytes, hashlib.sha256).digest()
+        if not hmac.compare_digest(tag, expected_tag):
+            return None
+        with tempfile.TemporaryDirectory() as td:
+            in_p = Path(td) / "ct.bin"
+            out_p = Path(td) / "pt.bin"
+            in_p.write_bytes(ct_bytes)
+            res = subprocess.run(
+                [self.openssl_bin, "enc", "-d", "-aes-256-ctr", "-K", enc_key.hex(), "-iv", iv.hex(), "-in", str(in_p), "-out", str(out_p)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                return None
+            return out_p.read_bytes()
+
+    # ---------------- Hashing & Governance Helpers ----------------
+
+    def quantum_hash(self, data: bytes) -> str:
+        return hashlib.sha3_256(data).hexdigest()
+
+    def quantum_hmac(self, key: bytes, data: bytes) -> str:
+        return hmac.new(key, data, hashlib.sha3_256).hexdigest()
+
+    @staticmethod
+    def _canonical_payload_bytes(payload: Dict[str, Any]) -> bytes:
+        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+    def bind_world_state_hash(self, world_state_snapshot: Dict[str, Any]) -> str:
+        return self.quantum_hash(self._canonical_payload_bytes(world_state_snapshot))
+
+    def get_keypairs(self, algorithm: Optional[str] = None) -> List[Dict[str, Any]]:
+        out = []
+        for kp in self.key_pairs.values():
+            if algorithm and kp.algorithm != algorithm:
+                continue
+            out.append({
+                "key_id": kp.key_id,
+                "algorithm": kp.algorithm,
+                "created_at": kp.created_at,
+                "expires_at": kp.expires_at,
+            })
+        return out
+
+    def get_signatures(self, signer_key_id: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+        sigs = list(self.signatures.values())
+        if signer_key_id:
+            sigs = [s for s in sigs if s.signer_key_id == signer_key_id]
+        sigs = sigs[-limit:]
+        return [
             {
                 "signature_id": s.signature_id,
                 "algorithm": s.algorithm,
@@ -438,278 +410,25 @@ class QuantumSecurityService:
                 "signer_key_id": s.signer_key_id,
                 "timestamp": s.timestamp,
             }
-            for s in self.signatures.values()
-            if signer_key_id is None or s.signer_key_id == signer_key_id
+            for s in sigs
         ]
-        if limit is not None:
-            results = results[:limit]
-        return results
 
-    # =========================================================================
-    # HYBRID ENCRYPTION
-    
-    def hybrid_encrypt(self, plaintext: bytes, recipient_public_key: str) -> Dict[str, str]:
-        """
-        Hybrid encryption: Kyber + AES-GCM.
-        Provides both quantum and classical security.
-        """
-        # Encapsulate shared secret with Kyber
-        ciphertext_kem, shared_secret_b64 = self.kyber_encapsulate(recipient_public_key)
-        shared_secret = base64.b64decode(shared_secret_b64)
-        
-        # Derive AES key from shared secret
-        aes_key = hashlib.sha3_256(shared_secret + b"AES-KEY").digest()
-        
-        # AES-GCM encryption (simplified simulation)
-        nonce = self.get_quantum_random(12)
-        
-        # Simulated AES-GCM (in production, use cryptography.hazmat)
-        ciphertext_aes = bytes(p ^ k for p, k in zip(
-            plaintext, 
-            (aes_key * (len(plaintext) // len(aes_key) + 1))[:len(plaintext)]
-        ))
-        
-        # Tag (simplified)
-        tag = hashlib.sha3_256(aes_key + ciphertext_aes).digest()[:16]
-        
+    def get_quantum_status(self) -> Dict[str, Any]:
         return {
-            "kem_ciphertext": ciphertext_kem,
-            "nonce": base64.b64encode(nonce).decode(),
-            "ciphertext": base64.b64encode(ciphertext_aes).decode(),
-            "tag": base64.b64encode(tag).decode(),
-            "algorithm": "KYBER-768+AES-256-GCM"
-        }
-    
-    def hybrid_decrypt(self, key_id: str, encrypted_data: Dict[str, str]) -> Optional[bytes]:
-        """
-        Hybrid decryption: Kyber + AES-GCM.
-        """
-        # Decapsulate shared secret
-        shared_secret_b64 = self.kyber_decapsulate(key_id, encrypted_data["kem_ciphertext"])
-        if not shared_secret_b64:
-            return None
-        
-        shared_secret = base64.b64decode(shared_secret_b64)
-        
-        # Derive AES key
-        aes_key = hashlib.sha3_256(shared_secret + b"AES-KEY").digest()
-        
-        # AES-GCM decryption (simplified simulation)
-        ciphertext = base64.b64decode(encrypted_data["ciphertext"])
-        
-        # Simulated decryption
-        plaintext = bytes(c ^ k for c, k in zip(
-            ciphertext,
-            (aes_key * (len(ciphertext) // len(aes_key) + 1))[:len(ciphertext)]
-        ))
-        
-        return plaintext
-    
-    # =========================================================================
-    # QUANTUM-SAFE HASHING
-    # =========================================================================
-    
-    def quantum_hash(self, data: bytes) -> str:
-        """
-        Quantum-safe hash using SHA3-256.
-        SHA3 is considered quantum-resistant against Grover's algorithm.
-        """
-        return hashlib.sha3_256(data).hexdigest()
-    
-    def quantum_hmac(self, key: bytes, data: bytes) -> str:
-        """
-        Quantum-safe HMAC using SHA3-256.
-        """
-        return hmac.new(key, data, hashlib.sha3_256).hexdigest()
-
-    @staticmethod
-    def _canonical_json_bytes(payload: Dict[str, Any]) -> bytes:
-        return json.dumps(payload or {}, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
-
-    @staticmethod
-    def _sig_ref(prefix: str, mac: bytes) -> str:
-        return f"{prefix}_{hashlib.sha3_256(mac).hexdigest()[:20]}"
-
-    def bind_world_state_hash(self, world_state_snapshot: Dict[str, Any]) -> str:
-        body = self._canonical_json_bytes(world_state_snapshot or {})
-        return hashlib.sha3_256(body).hexdigest()
-
-    def sign_notation_token(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        body = self._canonical_json_bytes(payload or {})
-        secret = (os.environ.get("NOTATION_TOKEN_SIGNING_SECRET") or "dev-notation-token-secret").encode("utf-8")
-        mac = hmac.new(secret, body, hashlib.sha3_256).digest()
-        sig_b64 = base64.b64encode(mac).decode("utf-8")
-        sig_ref = self._sig_ref("ntsig", mac)
-
-        self.signatures[sig_ref] = QuantumSignature(
-            signature_id=sig_ref,
-            algorithm="HMAC-SHA3-256",
-            data_hash=hashlib.sha3_256(body).hexdigest(),
-            signature=sig_b64,
-            signer_key_id="notation_token_hmac",
-            timestamp=datetime.now(timezone.utc).isoformat(),
-        )
-
-        return {
-            "signature_ref": sig_ref,
-            "algorithm": "HMAC-SHA3-256",
-            "data_hash": hashlib.sha3_256(body).hexdigest(),
-            "signature": sig_b64,
             "mode": self.mode,
-            "note": "Deterministic notation token integrity binding.",
+            "production_pq": self.mode == "openssl-3.5",
+            "simulation_fallback_allowed": False,
+            "openssl_probe": self._probe,
+            "keypairs_count": len(self.key_pairs),
+            "signatures_count": len(self.signatures),
+            "hash_algorithm": self.hash_algorithm,
         }
 
-    def verify_notation_token_signature(self, payload: Dict[str, Any], signature_ref: Optional[str]) -> bool:
-        if not signature_ref:
-            return False
-        body = self._canonical_json_bytes(payload or {})
-        secret = (os.environ.get("NOTATION_TOKEN_SIGNING_SECRET") or "dev-notation-token-secret").encode("utf-8")
-        mac = hmac.new(secret, body, hashlib.sha3_256).digest()
-        expected_ref = self._sig_ref("ntsig", mac)
-        return hmac.compare_digest(str(signature_ref), expected_ref)
+    def get_key(self, key_id: str) -> Optional[QuantumKeyPair]:
+        return self.key_pairs.get(key_id)
 
-    def sign_manifold_snapshot(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        body = self._canonical_json_bytes(payload or {})
-        secret = (os.environ.get("MANIFOLD_SIGNING_SECRET") or "dev-manifold-signing-secret").encode("utf-8")
-        mac = hmac.new(secret, body, hashlib.sha3_256).digest()
-        sig_b64 = base64.b64encode(mac).decode("utf-8")
-        sig_ref = self._sig_ref("mfsig", mac)
-
-        self.signatures[sig_ref] = QuantumSignature(
-            signature_id=sig_ref,
-            algorithm="HMAC-SHA3-256",
-            data_hash=hashlib.sha3_256(body).hexdigest(),
-            signature=sig_b64,
-            signer_key_id="world_manifold_hmac",
-            timestamp=datetime.now(timezone.utc).isoformat(),
-        )
-
-        return {
-            "signature_ref": sig_ref,
-            "algorithm": "HMAC-SHA3-256",
-            "data_hash": hashlib.sha3_256(body).hexdigest(),
-            "signature": sig_b64,
-            "mode": self.mode,
-            "note": "World manifold integrity seal.",
-        }
-
-    def verify_manifold_snapshot_signature(
-        self,
-        payload: Dict[str, Any],
-        signature_ref: Optional[str],
-        signature: Optional[str] = None,
-        algorithm: Optional[str] = None,
-    ) -> bool:
-        if not signature_ref:
-            return False
-
-        body = self._canonical_json_bytes(payload or {})
-        secret = (os.environ.get("MANIFOLD_SIGNING_SECRET") or "dev-manifold-signing-secret").encode("utf-8")
-        mac = hmac.new(secret, body, hashlib.sha3_256).digest()
-        expected_ref = self._sig_ref("mfsig", mac)
-        if not hmac.compare_digest(str(signature_ref), expected_ref):
-            return False
-
-        if signature is not None:
-            expected_sig = base64.b64encode(mac).decode("utf-8")
-            if not hmac.compare_digest(str(signature), expected_sig):
-                return False
-
-        if algorithm is not None and str(algorithm).upper() != "HMAC-SHA3-256":
-            return False
-
-        return True
-    
-    # =========================================================================
-    # STATUS & MANAGEMENT
-    # =========================================================================
-    
-    def get_keypairs(self, algorithm: str = None) -> List[Dict]:
-        """Get key pairs (without private keys)"""
-        result = []
-        for kp in self.key_pairs.values():
-            if algorithm and algorithm not in kp.algorithm:
-                continue
-            result.append({
-                "key_id": kp.key_id,
-                "algorithm": kp.algorithm,
-                "public_key": kp.public_key[:32] + "...",  # Truncate for display
-                "created_at": kp.created_at,
-                "expires_at": kp.expires_at
-            })
-        return result
-    
-    def get_quantum_status(self) -> Dict:
-        """Get quantum security status"""
-        kyber_keys = sum(1 for kp in self.key_pairs.values() if "KYBER" in kp.algorithm)
-        dilithium_keys = sum(1 for kp in self.key_pairs.values() if "DILITHIUM" in kp.algorithm)
-        
-        status = {
-            "mode": self.mode,
-            "algorithms": {
-                "kem": ["KYBER-512", "KYBER-768", "KYBER-1024"],
-                "signatures": ["DILITHIUM-2", "DILITHIUM-3", "DILITHIUM-5"],
-                "hash": "SHA3-256"
-            },
-            "keypairs": {
-                "kyber": kyber_keys,
-                "dilithium": dilithium_keys,
-                "total": len(self.key_pairs)
-            },
-            "signatures_created": len(self.signatures),
-            "entropy_pool_bytes": len(self._entropy_pool),
-        }
-        
-        if self.mode == "liboqs":
-            status["note"] = "Production mode: Using liboqs (Open Quantum Safe)"
-            status["liboqs_kem_algorithms"] = len(getattr(self, 'kem_algorithms', []))
-            status["liboqs_sig_algorithms"] = len(getattr(self, 'sig_algorithms', []))
-        elif self.mode == "pqcrypto":
-            status["note"] = "Production mode: Using pqcrypto library"
-        else:
-            status["note"] = "Simulation mode: Install liboqs for production (pip install liboqs-python)"
-        
-        return status
-
-    # =========================================================================
-    # GOVERNANCE EPOCH SIGNING (Lightweight, demo-safe)
-    # =========================================================================
-
-    def sign_governance_epoch(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Sign a governance epoch payload for provenance.
-
-        This is intentionally lightweight: it provides an integrity stamp and a
-        stable `signature_ref` without implying hardware-backed attestation.
-        """
-        import json
-
-        body = json.dumps(payload or {}, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        secret = (os.environ.get("GOVERNANCE_EPOCH_SIGNING_SECRET") or "dev-governance-epoch-secret").encode("utf-8")
-
-        mac = hmac.new(secret, body, hashlib.sha3_256).digest()
-        sig_b64 = base64.b64encode(mac).decode("utf-8")
-        sig_ref = f"govsig_{hashlib.sha3_256(mac).hexdigest()[:16]}"
-
-        # Store for introspection/debug (optional)
-        self.signatures[sig_ref] = QuantumSignature(
-            signature_id=sig_ref,
-            algorithm="HMAC-SHA3-256",
-            data_hash=hashlib.sha3_256(body).hexdigest(),
-            signature=sig_b64,
-            signer_key_id="governance_epoch_hmac",
-            timestamp=datetime.now(timezone.utc).isoformat(),
-        )
-
-        return {
-            "signature_ref": sig_ref,
-            "algorithm": "HMAC-SHA3-256",
-            "data_hash": hashlib.sha3_256(body).hexdigest(),
-            "signature": sig_b64,
-            "mode": self.mode,
-            "note": "Software integrity stamp (not hardware attestation).",
-        }
+    def generate_key(self, key_id: str, label: str = "") -> QuantumKeyPair:
+        return self.generate_dilithium_keypair(key_id=key_id, security_level=3)
 
 
-# Global singleton
 quantum_security = QuantumSecurityService()
