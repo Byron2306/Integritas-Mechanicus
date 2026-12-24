@@ -120,15 +120,75 @@ def sign_eat_bundle_ed25519_openssl(bundle: Dict[str, Any], private_key_pem: Pat
     return out
 
 
+
+def sign_eat_bundle_hybrid_openssl(
+    bundle: Dict[str, Any],
+    *,
+    classical_private_key_pem: Path,
+    classical_key_id: str,
+    pq_private_key_pem: Path,
+    pq_key_id: str,
+    pq_alg: str = "ML-DSA-65",
+    openssl_bin: str = "openssl",
+) -> Dict[str, Any]:
+    """Attach a strict hybrid (Ed25519 + ML-DSA-65/SLH-DSA-SHA2-192s) signature envelope."""
+    domain = "arda.gen18.rats-eat.v1"
+    payload = canonical_json_bytes(bundle["claims"])
+    signing_input = domain.encode("utf-8") + b"\x00" + payload
+    with tempfile.TemporaryDirectory() as td:
+        msg_p = Path(td) / "msg.bin"
+        c_sig_p = Path(td) / "c.sig"
+        pq_sig_p = Path(td) / "pq.sig"
+        msg_p.write_bytes(signing_input)
+        subprocess.run(
+            [openssl_bin, "pkeyutl", "-sign", "-inkey", str(classical_private_key_pem), "-rawin", "-in", str(msg_p), "-out", str(c_sig_p)],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [openssl_bin, "pkeyutl", "-sign", "-inkey", str(pq_private_key_pem), "-rawin", "-in", str(msg_p), "-out", str(pq_sig_p)],
+            check=True,
+            capture_output=True,
+        )
+        c_b64 = base64.b64encode(c_sig_p.read_bytes()).decode("ascii")
+        pq_b64 = base64.b64encode(pq_sig_p.read_bytes()).decode("ascii")
+    out = dict(bundle)
+    out["pq_hybrid_signature"] = {
+        "schema": "arda.pq.hybrid-envelope.v1",
+        "policy": "hybrid-both-required",
+        "domain": domain,
+        "payload_sha256": hashlib.sha256(payload).hexdigest(),
+        "payload_bytes_len": len(payload),
+        "classical": {"alg": "Ed25519", "key_id": classical_key_id, "sig_b64": c_b64},
+        "pq": {"alg": pq_alg, "key_id": pq_key_id, "sig_b64": pq_b64},
+    }
+    return out
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="ARDA GEN18 Wave 4 RATS/RFC 9711 EAT exporter")
     ap.add_argument("--snapshot", required=True, help="Input ARDA snapshot JSON")
     ap.add_argument("--out", required=True, help="Output arda.rats.eat.v1 JSON path")
     ap.add_argument("--iat", type=int, required=True, help="Issued-at UNIX epoch seconds")
     ap.add_argument("--ttl", type=int, default=3600, help="Token TTL in seconds")
+    ap.add_argument("--classical-key", default=None, help="Optional Ed25519 private key PEM for hybrid PQ signing")
+    ap.add_argument("--pq-key", default=None, help="Optional ML-DSA-65/SLH-DSA-SHA2-192s private key PEM for hybrid PQ signing")
+    ap.add_argument("--pq-alg", default="ML-DSA-65", help="PQ signature algorithm (default: ML-DSA-65)")
+    ap.add_argument("--key-id", default="arda-eat-op", help="Signer key ID prefix")
     args = ap.parse_args(argv)
     snap = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))
     bundle = build_rats_eat_claims(snap, iat=args.iat, ttl_seconds=args.ttl)
+    if args.pq_key or args.classical_key:
+        if not (args.pq_key and args.classical_key):
+            raise SystemExit("ERROR: hybrid signing requires both --classical-key and --pq-key")
+        bundle = sign_eat_bundle_hybrid_openssl(
+            bundle,
+            classical_private_key_pem=Path(args.classical_key),
+            classical_key_id=f"{args.key_id}-ed25519",
+            pq_private_key_pem=Path(args.pq_key),
+            pq_key_id=f"{args.key_id}-{args.pq_alg.lower()}",
+            pq_alg=args.pq_alg,
+        )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(bundle, indent=2, sort_keys=True) + "\n", encoding="utf-8")
