@@ -127,7 +127,8 @@ ls -la "$PIN_ROOT" > "$BK/receipts/bpf-pins-before.txt" 2>&1 || true
 PIN_STATE="$BK/receipts/bpf-pins-before.state"
 : > "$PIN_STATE"
 for n in arda_audit_ringbuf arda_audit_seq arda_audit_loss_counters foedus_gen15_bprm_link foedus_gen15_file_open_link \
-         foedus_gen18_inode_unlink_link foedus_gen18_inode_rename_link arda_quorum_state_map; do
+         foedus_gen18_inode_unlink_link foedus_gen18_inode_rename_link arda_quorum_state_map arda_boot_id_map \
+         arda_protected_map_ids arda_mmap_enforce_mode; do
   if [ -e "$PIN_ROOT/$n" ]; then echo "present $n" >> "$PIN_STATE"; else echo "absent $n" >> "$PIN_STATE"; fi
 done
 cat "$PIN_STATE"

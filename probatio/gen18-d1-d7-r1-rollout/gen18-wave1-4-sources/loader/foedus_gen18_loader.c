@@ -45,10 +45,12 @@
 #define AUDIT_SEQ_MAP "arda_audit_seq"
 #define AUDIT_LOSS_MAP "arda_audit_loss_counters"
 #define QUORUM_STATE_MAP "arda_quorum_state_map"
+#define BOOT_ID_MAP "arda_boot_id_map"
 #define PROTECTED_MAP_IDS_MAP "arda_protected_map_ids"
 #define MMAP_MODE_MAP "arda_mmap_enforce_mode"
 #define GEN18_PROG_COUNT 6
-#define GEN18_MAP_COUNT 21
+#define GEN18_MAP_COUNT 22
+#define KERNEL_BOOT_ID_PATH "/proc/sys/kernel/random/boot_id"
 #define AUDIT_RINGBUF_BYTES (1U << 24)
 #define BPRM_LINK_PIN "foedus_gen15_bprm_link"
 #define FILE_LINK_PIN "foedus_gen15_file_open_link"
@@ -96,7 +98,12 @@ struct arda_quorum_state_v1 {
     uint32_t max_vote_age_s;
 };
 _Static_assert(sizeof(struct arda_audit_event_v1) == 96, "arda_audit_event_v1 ABI");
+struct arda_boot_id_v1 {
+    uint64_t boot_id_lo;
+    uint64_t boot_id_hi;
+};
 _Static_assert(sizeof(struct arda_quorum_state_v1) == 56, "arda_quorum_state_v1 ABI");
+_Static_assert(sizeof(struct arda_boot_id_v1) == 16, "arda_boot_id_v1 ABI");
 
 struct pin_spec { const char *map_name; const char *pin_basename; };
 static const struct pin_spec arda_pins[] = {
@@ -118,6 +125,7 @@ static const struct pin_spec gen18_pins[] = {
     { AUDIT_SEQ_MAP, AUDIT_SEQ_MAP },
     { AUDIT_LOSS_MAP, AUDIT_LOSS_MAP },
     { QUORUM_STATE_MAP, QUORUM_STATE_MAP },
+    { BOOT_ID_MAP, BOOT_ID_MAP },
     { PROTECTED_MAP_IDS_MAP, PROTECTED_MAP_IDS_MAP },
     { MMAP_MODE_MAP, MMAP_MODE_MAP },
 };
@@ -213,6 +221,11 @@ static int check_topology(struct bpf_object *o) {
         fprintf(stderr, "FAIL: %s ABI mismatch\n", QUORUM_STATE_MAP);
         return -1;
     }
+    m = bpf_object__find_map_by_name(o, BOOT_ID_MAP);
+    if (!m || bpf_map__type(m) != BPF_MAP_TYPE_ARRAY || bpf_map__key_size(m) != 4 || bpf_map__value_size(m) != 16 || bpf_map__max_entries(m) != 1) {
+        fprintf(stderr, "FAIL: %s ABI mismatch\n", BOOT_ID_MAP);
+        return -1;
+    }
     m = bpf_object__find_map_by_name(o, PROTECTED_MAP_IDS_MAP);
     if (!m || bpf_map__type(m) != BPF_MAP_TYPE_HASH || bpf_map__key_size(m) != 4 || bpf_map__value_size(m) != 4 || bpf_map__max_entries(m) != 64) {
         fprintf(stderr, "FAIL: %s ABI mismatch\n", PROTECTED_MAP_IDS_MAP);
@@ -252,6 +265,114 @@ static int verify_pins(struct bpf_object *o, const char *root, const struct pin_
         }
         printf("PIN_VERIFIED %s id=%u\n", s[i].pin_basename, pid);
     }
+    return 0;
+}
+
+static int hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+    return -1;
+}
+
+/*
+ * Parse hyphenated RFC 4122 UUID (e.g. /proc/sys/kernel/random/boot_id) into
+ * (boot_id_lo, boot_id_hi) matching Python struct.unpack("<QQ", uuid.UUID(s).bytes)
+ * and libarda_gen18_abi.so byte-for-byte.
+ */
+static int parse_uuid_to_u64_pair(const char *s, uint64_t *lo, uint64_t *hi) {
+    uint8_t raw[16];
+    size_t bi = 0;
+    if (!s || !lo || !hi) return -1;
+    for (size_t i = 0; s[i] != '\0'; ) {
+        if (s[i] == '-' || s[i] == '\n' || s[i] == '\r' || s[i] == ' ' || s[i] == '\t') {
+            i++;
+            continue;
+        }
+        if (bi >= 16) return -1;
+        int h = hex_nibble(s[i]);
+        int l = hex_nibble(s[i + 1]);
+        if (h < 0 || l < 0) return -1;
+        raw[bi++] = (uint8_t)((h << 4) | l);
+        i += 2;
+    }
+    if (bi != 16) return -1;
+    uint64_t v_lo = 0, v_hi = 0;
+    for (int i = 0; i < 8; i++) {
+        v_lo |= ((uint64_t)raw[i]) << (8 * i);
+        v_hi |= ((uint64_t)raw[8 + i]) << (8 * i);
+    }
+    if (v_lo == 0 && v_hi == 0) return -1;
+    *lo = v_lo;
+    *hi = v_hi;
+    return 0;
+}
+
+static int populate_boot_id_map(struct bpf_object *o) {
+    char buf[128];
+    memset(buf, 0, sizeof(buf));
+    FILE *fp = fopen(KERNEL_BOOT_ID_PATH, "r");
+    if (!fp) {
+        fprintf(stderr, "FAIL: cannot open %s: %s\n", KERNEL_BOOT_ID_PATH, strerror(errno));
+        return -1;
+    }
+    if (!fgets(buf, sizeof(buf), fp)) {
+        fclose(fp);
+        fprintf(stderr, "FAIL: cannot read %s\n", KERNEL_BOOT_ID_PATH);
+        return -1;
+    }
+    fclose(fp);
+    size_t len = strlen(buf);
+    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' '))
+        buf[--len] = '\0';
+
+    struct arda_boot_id_v1 bid, rb;
+    memset(&bid, 0, sizeof(bid));
+    memset(&rb, 0, sizeof(rb));
+    if (parse_uuid_to_u64_pair(buf, &bid.boot_id_lo, &bid.boot_id_hi) != 0) {
+        fprintf(stderr, "FAIL: invalid kernel boot_id UUID: %s\n", buf);
+        return -1;
+    }
+    int fd = map_fd(o, BOOT_ID_MAP);
+    if (fd < 0) return -1;
+    uint32_t k0 = 0;
+    if (upd(fd, &k0, &bid, BOOT_ID_MAP) != 0) return -1;
+    if (bpf_map_lookup_elem(fd, &k0, &rb) != 0 ||
+        rb.boot_id_lo != bid.boot_id_lo || rb.boot_id_hi != bid.boot_id_hi) {
+        fprintf(stderr, "FAIL: %s readback verification failed\n", BOOT_ID_MAP);
+        return -1;
+    }
+    printf("GEN18_BOOT_ID_BOUND uuid=%s lo=0x%016llx hi=0x%016llx map_id=%u\n",
+           buf, (unsigned long long)bid.boot_id_lo, (unsigned long long)bid.boot_id_hi, map_id_of_fd(fd));
+    return 0;
+}
+
+static int verify_quorum_map_ownership(struct bpf_object *o, const char *pin_root) {
+    int ofd = map_fd(o, QUORUM_STATE_MAP);
+    if (ofd < 0) return -1;
+    uint32_t oid = map_id_of_fd(ofd);
+    if (!oid) {
+        fprintf(stderr, "FAIL: %s object map id is 0\n", QUORUM_STATE_MAP);
+        return -1;
+    }
+    if (!pin_root) {
+        printf("GEN18_QUORUM_MAP_OWNED pin=none obj_map_id=%u pin_map_id=0\n", oid);
+        return 0;
+    }
+    char path[4096];
+    snprintf(path, sizeof(path), "%s/%s", pin_root, QUORUM_STATE_MAP);
+    int pfd = bpf_obj_get(path);
+    if (pfd < 0) {
+        fprintf(stderr, "FAIL: cannot open quorum map pin %s: %s\n", path, strerror(errno));
+        return -1;
+    }
+    uint32_t pid = map_id_of_fd(pfd);
+    close(pfd);
+    if (!pid || pid != oid) {
+        fprintf(stderr, "FAIL: quorum map ownership mismatch: obj_map_id=%u != pin_map_id=%u (%s)\n", oid, pid, path);
+        return -1;
+    }
+    printf("GEN18_QUORUM_MAP_OWNED pin=%s obj_map_id=%u pin_map_id=%u\n", path, oid, pid);
     return 0;
 }
 
@@ -361,6 +482,8 @@ static int boot_mode(int argc, char **argv) {
         verify_pins(o, pin_root, gen15_pins, NPINS(gen15_pins), NULL) ||
         verify_pins(o, pin_root, gen17_pins, NPINS(gen17_pins), NULL) ||
         verify_pins(o, pin_root, gen18_pins, NPINS(gen18_pins), NULL))) goto out;
+    if (populate_boot_id_map(o)) goto out;
+    if (verify_quorum_map_ownership(o, pin_root)) goto out;
     if (init_runtime_maps(o, mode)) goto out;
     if (wait_gate(gate)) goto out;
     if (attach_all(o, &bl, &fl, &ul, &rl)) goto out;
@@ -432,6 +555,8 @@ static int cutover_mode(int argc, char **argv) {
         verify_pins(o, pin_root, gen15_pins, NPINS(gen15_pins), NULL) ||
         verify_pins(o, pin_root, gen17_pins, NPINS(gen17_pins), NULL) ||
         verify_pins(o, pin_root, gen18_pins, NPINS(gen18_pins), NULL)) goto out;
+    if (populate_boot_id_map(o)) goto out;
+    if (verify_quorum_map_ownership(o, pin_root)) goto out;
     if (attach_all(o, &bl, &fl, &ul, &rl)) goto out;
     uint32_t bprog = 0, fprog = 0, uprog = 0, rprog = 0;
     uint32_t bid = link_id_of(bl, &bprog), fid = link_id_of(fl, &fprog), uid = link_id_of(ul, &uprog), rid = link_id_of(rl, &rprog);
@@ -486,8 +611,25 @@ static int check_offline_mode(int argc, char **argv) {
     return rc == 0 ? 0 : 1;
 }
 
+static int parse_boot_id_mode(int argc, char **argv) {
+    if (argc < 1) {
+        fprintf(stderr, "usage: foedus_gen18_loader parse-boot-id <uuid>\n");
+        return 2;
+    }
+    uint64_t lo = 0, hi = 0;
+    if (parse_uuid_to_u64_pair(argv[0], &lo, &hi) != 0) {
+        fprintf(stderr, "FAIL: invalid uuid %s\n", argv[0]);
+        return 1;
+    }
+    printf("boot_id_lo=%llu boot_id_hi=%llu hex_lo=0x%016llx hex_hi=0x%016llx\n",
+           (unsigned long long)lo, (unsigned long long)hi,
+           (unsigned long long)lo, (unsigned long long)hi);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "check-offline")) return check_offline_mode(argc - 2, argv + 2);
+    if (argc >= 2 && !strcmp(argv[1], "parse-boot-id")) return parse_boot_id_mode(argc - 2, argv + 2);
     if (argc >= 2 && !strcmp(argv[1], "cutover")) return cutover_mode(argc - 2, argv + 2);
     return boot_mode(argc, argv);
 }
