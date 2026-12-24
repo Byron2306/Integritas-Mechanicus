@@ -96,7 +96,7 @@ for n in foedus_gen18_inode_unlink_link foedus_gen18_inode_rename_link foedus_ge
     rm -f "$PIN_ROOT/$n" && echo "  unpinned link $PIN_ROOT/$n" || { echo "  FAIL unpin $n" >&2; RC=1; }
   fi
 done
-for n in arda_audit_ringbuf arda_audit_seq arda_audit_loss_counters; do
+for n in arda_audit_ringbuf arda_audit_seq arda_audit_loss_counters arda_quorum_state_map arda_boot_id_map arda_protected_map_ids arda_mmap_enforce_mode; do
   if was_absent "$n" && [ -e "$PIN_ROOT/$n" ]; then
     rm -f "$PIN_ROOT/$n" && echo "  unpinned map $PIN_ROOT/$n" || { echo "  FAIL unpin $n" >&2; RC=1; }
   fi

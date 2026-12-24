@@ -211,10 +211,12 @@ struct {
 #define FOEDUS_DENY_NET_EGRESS_MODEL    13U
 #define FOEDUS_DENY_MMAP_UNMEASURED     14U
 #define FOEDUS_DENY_BPF_MAP_MUTATION    15U
+#define FOEDUS_DENY_QUORUM_FAIL_CLOSED  16U
 
 /* GEN18 Wave 2 (P1 + P2): Network egress effect bit (bit 18; outside FOEDUS_ABSOLUTE_DENY_MASK 0x2f800) */
 #define FOEDUS_EFFECT_NET_EGRESS_MODEL  (1ULL << 18)
 #define ARDA_QUORUM_ABI_VERSION         1U
+#define ARDA_QUORUM_MIN_APPROVALS       2U
 
 /* GEN18 Wave 3 (P5b): mmap PROT_EXEC and bpf() command constants. */
 #define FOEDUS_PROT_EXEC                0x4U
@@ -400,7 +402,21 @@ struct {
     __type(value, __u64);
 } arda_audit_loss_counters SEC(".maps");
 
-/* GEN18 Wave 2 (P1): Shared quorum state map read by BEAST X6/X7 (1-slot ARRAY, 56B). */
+/* GEN18 IMPERIUM CONCORDIAE: Loader-populated host boot_id UUID (16B, <QQ little-endian). */
+struct arda_boot_id_v1 {
+    __u64 boot_id_lo;
+    __u64 boot_id_hi;
+};
+_Static_assert(sizeof(struct arda_boot_id_v1) == 16, "arda_boot_id_v1 ABI drift");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct arda_boot_id_v1);
+} arda_boot_id_map SEC(".maps");
+
+/* GEN18 Wave 2 (P1): Shared quorum state map read by GEN18 LSM and BEAST X6/X7 (1-slot ARRAY, 56B). */
 struct {
     __uint(type, BPF_MAP_TYPE_ARRAY);
     __uint(max_entries, 1);
@@ -554,6 +570,52 @@ foedus_is_protected_dentry(struct dentry *dentry, __u64 *out_ino, __u32 *out_dev
 }
 
 /*
+ * GEN18 IMPERIUM CONCORDIAE: Fail-closed kernel-side quorum-state enforcement.
+ * Reads loader-owned arda_quorum_state_map[0] (56B struct arda_quorum_state_v1)
+ * and loader-populated arda_boot_id_map[0] (16B struct arda_boot_id_v1).
+ * Strictly scoped to FOEDUS-enrolled cgroups; non-enrolled system/quorum cgroups
+ * never call this helper so quorum recovery can always run.
+ */
+static __noinline __u32
+arda_check_quorum_state_v1(__u64 expected_generation)
+{
+    __u32 k0 = 0;
+    struct arda_boot_id_v1 *b;
+    struct arda_quorum_state_v1 *q;
+    __u64 now;
+
+    if (expected_generation == 0)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+
+    b = bpf_map_lookup_elem(&arda_boot_id_map, &k0);
+    if (!b || (b->boot_id_lo == 0 && b->boot_id_hi == 0))
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+
+    q = bpf_map_lookup_elem(&arda_quorum_state_map, &k0);
+    if (!q)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+
+    if (q->abi_version != ARDA_QUORUM_ABI_VERSION)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+    if (q->quorum_ok != 1U)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+    if (q->approvals_count < ARDA_QUORUM_MIN_APPROVALS)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+    if (q->active_generation == 0 || q->active_generation != expected_generation)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+    if (q->boot_id_lo != b->boot_id_lo || q->boot_id_hi != b->boot_id_hi)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+
+    now = bpf_ktime_get_boot_ns();
+    if (q->updated_boottime_ns == 0 || q->updated_boottime_ns > now)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+    if (q->expires_boottime_ns <= now)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
+
+    return 0;
+}
+
+/*
  * Qualified P3.1E3 admission, unchanged in order and conditions.
  * Called only after CONCORDIA measured + fs-verity + selector admission succeeded
  * for a FOEDUS-enrolled cgroup. Returns 0 to admit, else a FOEDUS_DENY_* reason.
@@ -593,6 +655,9 @@ foedus_enforce_admit_current_task(__u64 cgroup_id, __u64 generation)
     now = bpf_ktime_get_boot_ns();
     if (projection->expires_boottime_ns <= now)
         return FOEDUS_DENY_EXPIRED;
+
+    if (arda_check_quorum_state_v1(generation) != 0)
+        return FOEDUS_DENY_QUORUM_FAIL_CLOSED;
 
     task = bpf_get_current_task_btf();
     if (!task)
@@ -868,6 +933,8 @@ int BPF_PROG(
         return foedus_deny_audit(cgroup_id, generation, FOEDUS_DENY_BAD_PROJECTION, ARDA_AUDIT_SRC_FILE_OPEN, ino, dev);
     if (projection->expires_boottime_ns <= bpf_ktime_get_boot_ns())
         return foedus_deny_audit(cgroup_id, generation, FOEDUS_DENY_EXPIRED, ARDA_AUDIT_SRC_FILE_OPEN, ino, dev);
+    if (arda_check_quorum_state_v1(generation) != 0)
+        return foedus_deny_audit(cgroup_id, generation, FOEDUS_DENY_QUORUM_FAIL_CLOSED, ARDA_AUDIT_SRC_FILE_OPEN, ino, dev);
 
     if (!inode)
         return foedus_deny_audit(cgroup_id, generation, FOEDUS_DENY_BAD_PROJECTION, ARDA_AUDIT_SRC_FILE_OPEN, 0, 0);
